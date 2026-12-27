@@ -1,10 +1,16 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Morikaa — أكل بيتي بطعم تحفة</title>
-  <link rel="stylesheet" href="/css/main.css" />
+  <link rel="stylesheet" href="/css/base.css" />
+  <link rel="stylesheet" href="/css/index.css" />
+  <script>
+    if (window.location.pathname === "/" || window.location.pathname === "/index.html") {
+      window.location.replace("/login");
+    }
+  </script>
 </head>
 <body>
   <div id="offer-banner" class="offer-banner hidden"></div>
@@ -17,8 +23,8 @@
       </div>
       <nav class="header-actions">
         <a id="whatsapp-link" class="btn btn-whatsapp" target="_blank" rel="noopener">واتساب</a>
-        <a id="login-link" class="btn btn-outline" href="/login.html">دخول</a>
-        <a id="track-link" class="btn btn-outline" href="/track.html">تتبع طلب</a>
+        <a id="login-link" class="btn btn-outline" href="/login">دخول</a>
+        <a id="track-link" class="btn btn-outline" href="/track">تتبع طلب</a>
         <a id="logout-btn" class="btn btn-outline hidden">خروج</a>
       </nav>
     </div>
@@ -63,6 +69,7 @@
 
   <button id="cart-toggle" class="cart-toggle">🛒 <span id="cart-count">0</span></button>
 
-  <script src="/js/app.js"></script>
+  <script src="/js/api.js"></script>
+  <script src="/js/index.js"></script>
 </body>
 </html>

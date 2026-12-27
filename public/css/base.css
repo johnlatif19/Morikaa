@@ -1,0 +1,77 @@
+﻿:root {
+  --maroon: #6B1F2A;
+  --maroon-dark: #55161f;
+  --cream: #FBF3E4;
+  --cream-dark: #f0e2c8;
+  --text: #2a1a1d;
+  --muted: #7a5c62;
+  --border: #e6d5b8;
+  --success: #2e7d32;
+  --danger: #b3261e;
+  --radius: 12px;
+  --shadow: 0 4px 16px rgba(107, 31, 42, 0.08);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; }
+
+body {
+  font-family: "Segoe UI", Tahoma, "Cairo", sans-serif;
+  background: var(--cream);
+  color: var(--text);
+  line-height: 1.6;
+  min-height: 100vh;
+}
+
+a { color: var(--maroon); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+.container { max-width: 1100px; margin: 0 auto; padding: 0 16px; }
+.hidden { display: none !important; }
+
+.site-header {
+  background: #fff;
+  border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+  z-index: 50;
+}
+.header-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.brand h1 { color: var(--maroon); font-size: 1.5rem; }
+.tagline { color: var(--muted); font-size: 0.85rem; }
+.header-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.btn {
+  display: inline-block;
+  padding: 8px 16px;
+  border-radius: var(--radius);
+  border: 1px solid transparent;
+  font-weight: 600;
+  cursor: pointer;
+  font-size: 0.9rem;
+  transition: all 0.15s ease;
+  background: transparent;
+  font-family: inherit;
+}
+.btn-primary { background: var(--maroon); color: #fff; }
+.btn-primary:hover { background: var(--maroon-dark); text-decoration: none; }
+.btn-outline { border-color: var(--maroon); color: var(--maroon); }
+.btn-outline:hover { background: var(--maroon); color: #fff; text-decoration: none; }
+.btn-whatsapp { background: #25D366; color: #fff; }
+.btn-whatsapp:hover { background: #1da851; text-decoration: none; }
+.btn-block { width: 100%; display: block; text-align: center; }
+
+.message { color: var(--danger); font-size: 0.9rem; text-align: center; }
+.message.success { color: var(--success); }
+
+@media (max-width: 640px) {
+  .header-inner { flex-direction: column; align-items: stretch; }
+  .header-actions { justify-content: center; }
+}
