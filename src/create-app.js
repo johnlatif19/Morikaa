@@ -1,7 +1,6 @@
 const express = require("express");
 const cookieParser = require("cookie-parser");
 const path = require("path");
-const prisma = require("./db");
 const auth = require("./auth");
 const menu = require("./menu");
 const orders = require("./orders");
@@ -38,10 +37,12 @@ function createApp() {
     res.json({ ok: true });
   });
 
-  app.use(express.static(path.join(__dirname, "..", "public"), {
-    maxAge: process.env.NODE_ENV === "production" ? "1h" : 0,
-    etag: true,
-  }));
+  app.use(
+    express.static(path.join(__dirname, "..", "public"), {
+      maxAge: process.env.NODE_ENV === "production" ? "1h" : 0,
+      etag: true,
+    })
+  );
 
   app.use((err, req, res, next) => {
     if (err && err.message === "Not allowed by CORS") {
