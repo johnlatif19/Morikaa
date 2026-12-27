@@ -13,15 +13,15 @@ function securityHeaders() {
     contentSecurityPolicy: {
       directives: {
         defaultSrc: ["'self'"],
-        scriptSrc: ["'self'"],
+        scriptSrc: ["'self'", "https://cdn.jsdelivr.net", "https://*.supabase.co"],
         styleSrc: ["'self'", "'unsafe-inline'"],
         imgSrc: ["'self'", "data:", "https://res.cloudinary.com"],
-        connectSrc: ["'self'"],
+        connectSrc: ["'self'", "https://*.supabase.co", "https://accounts.google.com", "https://appleid.apple.com"],
         fontSrc: ["'self'", "data:"],
         objectSrc: ["'none'"],
         frameAncestors: ["'none'"],
         baseUri: ["'self'"],
-        formAction: ["'self'"],
+        formAction: ["'self'", "https://*.supabase.co", "https://accounts.google.com", "https://appleid.apple.com"],
       },
     },
     crossOriginResourcePolicy: { policy: "cross-origin" },
