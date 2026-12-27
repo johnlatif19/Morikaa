@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>إنشاء حساب — Morikaa</title>
+  <link rel="stylesheet" href="/css/main.css" />
+</head>
+<body class="auth-page">
+  <div class="auth-card">
+    <h1>Morikaa</h1>
+    <p class="tagline">إنشاء حساب جديد</p>
+    <form id="register-form" autocomplete="on">
+      <label>الاسم <input id="reg-name" type="text" required /></label>
+      <label>البريد الإلكتروني <input id="reg-email" type="email" required /></label>
+      <label>كلمة المرور <input id="reg-password" type="password" required minlength="6" /></label>
+      <label>الهاتف <input id="reg-phone" type="tel" /></label>
+      <button type="submit" class="btn btn-primary btn-block">إنشاء الحساب</button>
+      <p id="register-message" class="message"></p>
+    </form>
+    <p class="auth-link">لديك حساب؟ <a href="/login.html">تسجيل الدخول</a></p>
+  </div>
+  <script src="/js/app.js"></script>
+</body>
+</html>

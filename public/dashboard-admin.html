@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>لوحة الإدارة — Morikaa</title>
+  <link rel="stylesheet" href="/css/main.css" />
+</head>
+<body class="admin-page">
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="brand"><h1>Morikaa — الإدارة</h1></div>
+      <nav class="header-actions">
+        <button id="admin-logout" class="btn btn-outline">خروج</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container admin-main">
+    <nav class="admin-tabs">
+      <button data-tab="orders" class="tab-btn active">الطلبات</button>
+      <button data-tab="menu" class="tab-btn">المنيو</button>
+      <button data-tab="categories" class="tab-btn">التصنيفات</button>
+      <button data-tab="offers" class="tab-btn">العروض</button>
+      <button data-tab="coupons" class="tab-btn">الكوبونات</button>
+      <button data-tab="settings" class="tab-btn">الإعدادات</button>
+      <button data-tab="report" class="tab-btn">التقرير</button>
+    </nav>
+
+    <section id="tab-orders" class="tab-content active"></section>
+    <section id="tab-menu" class="tab-content"></section>
+    <section id="tab-categories" class="tab-content"></section>
+    <section id="tab-offers" class="tab-content"></section>
+    <section id="tab-coupons" class="tab-content"></section>
+    <section id="tab-settings" class="tab-content"></section>
+    <section id="tab-report" class="tab-content"></section>
+  </main>
+
+  <script src="/js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,134 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  password  String
+  name      String
+  phone     String?
+  role      String   @default("customer")
+  createdAt DateTime @default(now())
+  orders    Order[]
+}
+
+model Category {
+  id        String   @id @default(cuid())
+  name      String
+  sortOrder Int      @default(0)
+  visible   Boolean  @default(true)
+  items     Item[]
+  createdAt DateTime @default(now())
+}
+
+model Item {
+  id          String      @id @default(cuid())
+  name        String
+  description String?
+  price       Int?
+  priceToday  Boolean     @default(false)
+  unit        String?
+  imageUrl    String?
+  visible     Boolean     @default(true)
+  soldOut     Boolean     @default(false)
+  sortOrder   Int         @default(0)
+  categoryId  String
+  category    Category    @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  orderItems  OrderItem[]
+  createdAt   DateTime    @default(now())
+}
+
+model Order {
+  id              String          @id @default(cuid())
+  code            String          @unique
+  userId          String?
+  user            User?           @relation(fields: [userId], references: [id])
+  customerName    String
+  customerPhone   String
+  address         String?
+  notes           String?
+  fulfillment     String
+  status          String          @default("placed")
+  subtotal        Int
+  discount        Int             @default(0)
+  deliveryFee     Int             @default(0)
+  total           Int
+  couponCode      String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  placedAt        DateTime        @default(now())
+  preparingAt     DateTime?
+  readyAt         DateTime?
+  outForDeliveryAt DateTime?
+  deliveredAt     DateTime?
+  items           OrderItem[]
+  redemptions     CouponRedemption[]
+}
+
+model OrderItem {
+  id        String @id @default(cuid())
+  orderId   String
+  order     Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  itemId    String
+  item      Item   @relation(fields: [itemId], references: [id])
+  name      String
+  unitPrice Int
+  quantity  Int
+  lineTotal Int
+}
+
+model Offer {
+  id        String    @id @default(cuid())
+  title     String
+  bannerText String
+  type      String
+  targetType String
+  targetId  String?
+  value     Int
+  startsAt  DateTime
+  endsAt    DateTime
+  active    Boolean   @default(true)
+  createdAt DateTime  @default(now())
+}
+
+model Coupon {
+  id          String             @id @default(cuid())
+  code        String             @unique
+  type        String
+  value       Int
+  minOrder    Int                @default(0)
+  maxUses     Int?
+  usedCount   Int                @default(0)
+  expiresAt   DateTime?
+  active      Boolean            @default(true)
+  createdAt   DateTime           @default(now())
+  redemptions CouponRedemption[]
+}
+
+model CouponRedemption {
+  id        String   @id @default(cuid())
+  couponId  String
+  coupon    Coupon   @relation(fields: [couponId], references: [id], onDelete: Cascade)
+  orderId   String
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+}
+
+model Settings {
+  id            String @id @default("singleton")
+  whatsappNumber String @default("201272642615")
+  minOrder      Int    @default(0)
+  deliveryFee   Int    @default(0)
+  deliveryMode  String @default("fixed")
+  deliveryAreas String?
+  pickupEnabled Boolean @default(true)
+  deliveryEnabled Boolean @default(true)
+  pauseOrders   Boolean @default(false)
+  hours         String?
+}
