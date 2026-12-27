@@ -1,5 +1,6 @@
 {
   "version": 2,
+  "cleanUrls": true,
   "functions": {
     "server.js": {
       "maxDuration": 10,
@@ -13,7 +14,6 @@
     { "source": "/login", "destination": "/public/login.html" },
     { "source": "/register", "destination": "/public/register.html" },
     { "source": "/dashboard-admin", "destination": "/public/dashboard-admin.html" },
-    { "source": "/track", "destination": "/public/track.html" },
     { "source": "/(.*)", "destination": "/public/$1" }
   ]
 }
