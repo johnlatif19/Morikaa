@@ -1,6 +1,9 @@
 const express = require("express");
 const cookieParser = require("cookie-parser");
 const path = require("path");
+const bcrypt = require("bcryptjs");
+const jwt = require("jsonwebtoken");
+const prisma = require("./db");
 const auth = require("./auth");
 const menu = require("./menu");
 const orders = require("./orders");
@@ -33,8 +36,22 @@ function createApp() {
   app.use("/api", menu.router);
   app.use("/api", orderLimiter, orders.router);
 
-  app.get("/api/health", (req, res) => {
-    res.json({ ok: true });
+  app.get("/api/auth/status", (req, res) => {
+    const token = req.cookies?.auth_token;
+    if (!token) return res.json({ loggedIn: false });
+    try {
+      jwt.verify(token, process.env.JWT_SECRET || "dev-secret-change-me");
+      res.json({ loggedIn: true });
+    } catch {
+      res.json({ loggedIn: false });
+    }
+  });
+
+  app.get("/api/auth/oauth-config", (req, res) => {
+    res.json({
+      supabaseUrl: process.env.SUPABASE_URL || "",
+      supabaseAnonKey: process.env.SUPABASE_ANON_KEY || "",
+    });
   });
 
   app.use(

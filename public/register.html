@@ -4,6 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>إنشاء حساب — Morikaa</title>
+  <script>
+    setTimeout(() => {
+      fetch("/api/auth/status", { credentials: "include" })
+        .then((r) => r.json())
+        .then((d) => { if (d.loggedIn) window.location.replace("/"); })
+        .catch(() => {});
+    }, 800);
+  </script>
   <link rel="stylesheet" href="/css/base.css" />
   <link rel="stylesheet" href="/css/auth.css" />
 </head>

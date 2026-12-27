@@ -104,7 +104,7 @@ router.post("/register", authLimiter, async (req, res) => {
     return res.json({
       user: { id: user.id, email: user.email, name: user.name, role: user.role },
     });
-  } catch (e) {
+  } catch {
     return res.status(500).json({ error: "Server error" });
   }
 });
@@ -167,6 +167,36 @@ router.get("/me", authRequired, async (req, res) => {
   });
   if (!user) return res.status(404).json({ error: "Not found" });
   res.json({ user });
+});
+
+router.post("/oauth-provision", authLimiter, async (req, res) => {
+  try {
+    const { email, name, provider } = req.body || {};
+    if (!email) return res.status(400).json({ error: "Missing email" });
+    let user = await prisma.user.findUnique({
+      where: { email: String(email).toLowerCase() },
+    });
+    if (!user) {
+      user = await prisma.user.create({
+        data: {
+          email: String(email).toLowerCase(),
+          password: await bcrypt.hash(
+            `${provider}-${Date.now()}-${Math.random()}`,
+            10
+          ),
+          name: String(name || email.split("@")[0]),
+          role: "customer",
+        },
+      });
+    }
+    const token = signToken(user);
+    setAuthCookie(res, token);
+    res.json({
+      user: { id: user.id, email: user.email, name: user.name, role: user.role },
+    });
+  } catch {
+    res.status(500).json({ error: "Server error" });
+  }
 });
 
 module.exports = {

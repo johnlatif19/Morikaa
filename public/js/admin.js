@@ -1,4 +1,4 @@
-﻿(function () {
+﻿﻿(function () {
   const { api, el } = window.MorikaaAPI;
 
   async function init() {

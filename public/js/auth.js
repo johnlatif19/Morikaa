@@ -1,6 +1,36 @@
 ﻿(function () {
   const { api } = window.MorikaaAPI;
 
+  function setupPasswordToggles() {
+    document.querySelectorAll('input[type="password"]').forEach((input) => {
+      if (input.dataset.toggleReady) return;
+      input.dataset.toggleReady = "1";
+      const wrapper = document.createElement("div");
+      wrapper.className = "password-field";
+      input.parentNode.insertBefore(wrapper, input);
+      wrapper.appendChild(input);
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "toggle-password";
+      btn.setAttribute("aria-label", "إظهار كلمة المرور");
+      btn.textContent = "👁";
+      btn.addEventListener("click", () => {
+        if (input.type === "password") {
+          input.type = "text";
+          btn.textContent = "🙈";
+          btn.setAttribute("aria-label", "إخفاء كلمة المرور");
+        } else {
+          input.type = "password";
+          btn.textContent = "👁";
+          btn.setAttribute("aria-label", "إظهار كلمة المرور");
+        }
+      });
+      wrapper.appendChild(btn);
+    });
+  }
+
+  document.addEventListener("DOMContentLoaded", setupPasswordToggles);
+
   const loginForm = document.getElementById("login-form");
   if (loginForm) {
     const msg = document.getElementById("login-message");
@@ -38,7 +68,7 @@
             phone: document.getElementById("reg-phone").value,
           }),
         });
-        window.location.href = "/";
+        window.location.href = "/login";
       } catch (err) {
         msg.textContent = err.message;
       }
