@@ -2,26 +2,22 @@ const helmet = require("helmet");
 const cors = require("cors");
 const rateLimit = require("express-rate-limit");
 const crypto = require("crypto");
-
-const allowedOrigins = (process.env.ALLOWED_ORIGINS || "")
-  .split(",")
-  .map((s) => s.trim())
-  .filter(Boolean);
+const { config } = require("./env");
 
 function securityHeaders() {
   return helmet({
     contentSecurityPolicy: {
       directives: {
         defaultSrc: ["'self'"],
-        scriptSrc: ["'self'", "https://cdn.jsdelivr.net", "https://*.supabase.co"],
-        styleSrc: ["'self'", "'unsafe-inline'"],
+        scriptSrc: ["'self'"],
+        styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
         imgSrc: ["'self'", "data:", "https://res.cloudinary.com"],
-        connectSrc: ["'self'", "https://*.supabase.co", "https://accounts.google.com", "https://appleid.apple.com"],
-        fontSrc: ["'self'", "data:"],
+        connectSrc: ["'self'"],
+        fontSrc: ["'self'", "data:", "https://fonts.gstatic.com"],
         objectSrc: ["'none'"],
         frameAncestors: ["'none'"],
         baseUri: ["'self'"],
-        formAction: ["'self'", "https://*.supabase.co", "https://accounts.google.com", "https://appleid.apple.com"],
+        formAction: ["'self'"],
       },
     },
     crossOriginResourcePolicy: { policy: "cross-origin" },
@@ -30,16 +26,20 @@ function securityHeaders() {
 }
 
 function corsConfig() {
-  return cors({
-    origin(origin, cb) {
-      if (!origin) return cb(null, true);
-      if (allowedOrigins.length === 0) return cb(null, true);
-      if (allowedOrigins.includes(origin)) return cb(null, true);
-      return cb(new Error("Not allowed by CORS"));
-    },
-    credentials: true,
-    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "X-CSRF-Token"],
+  const allowed = config.allowedOrigins;
+  return cors((req, callback) => {
+    const origin = req.headers.origin;
+    if (!origin) return callback(null, { origin: false });
+    let sameOrigin = false;
+    try {
+      sameOrigin = new URL(origin).host === req.headers.host;
+    } catch {
+      sameOrigin = false;
+    }
+    if (allowed.includes(origin) || sameOrigin) {
+      return callback(null, { origin: true, credentials: true });
+    }
+    return callback(new Error("Not allowed by CORS"));
   });
 }
 
@@ -48,7 +48,7 @@ const apiLimiter = rateLimit({
   max: 300,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { error: "Too many requests" },
+  message: { error: "طلبات كتير، جرب بعد شوية" },
 });
 
 const authLimiter = rateLimit({
@@ -56,15 +56,39 @@ const authLimiter = rateLimit({
   max: 15,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { error: "Too many attempts, try later" },
+  message: { error: "محاولات كتير، جرب بعد شوية" },
 });
 
 const orderLimiter = rateLimit({
   windowMs: 10 * 60 * 1000,
-  max: 30,
+  max: 20,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { error: "Too many orders, try later" },
+  message: { error: "طلبات كتير في وقت قصير، جرب بعد شوية" },
+});
+
+const couponLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  max: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "محاولات كتير على الكوبونات، جرب بعد شوية" },
+});
+
+const resetRequestLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "طلبات كود كتير، جرب بعد ربع ساعة" },
+});
+
+const resetConfirmLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 15,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "محاولات كتير، جرب بعد ربع ساعة" },
 });
 
 function generateCsrfToken() {
@@ -73,10 +97,10 @@ function generateCsrfToken() {
 
 function safeEqual(a, b) {
   if (typeof a !== "string" || typeof b !== "string") return false;
-  const ba = Buffer.from(a);
-  const bb = Buffer.from(b);
-  if (ba.length !== bb.length) return false;
-  return crypto.timingSafeEqual(ba, bb);
+  const bufferA = Buffer.from(a);
+  const bufferB = Buffer.from(b);
+  if (bufferA.length !== bufferB.length) return false;
+  return crypto.timingSafeEqual(bufferA, bufferB);
 }
 
 function csrfProtection(req, res, next) {
@@ -84,7 +108,7 @@ function csrfProtection(req, res, next) {
   const cookieToken = req.cookies?.csrf_token;
   const headerToken = req.headers["x-csrf-token"];
   if (!cookieToken || !headerToken || !safeEqual(cookieToken, headerToken)) {
-    return res.status(403).json({ error: "Invalid CSRF token" });
+    return res.status(403).json({ error: "جلسة غير صالحة، حدّث الصفحة وجرب تاني" });
   }
   return next();
 }
@@ -103,9 +127,9 @@ function issueCsrfCookie(req, res, next) {
   next();
 }
 
-function sanitizeString(v) {
-  if (typeof v !== "string") return v;
-  return v
+function sanitizeString(value) {
+  if (typeof value !== "string") return value;
+  return value
     .replace(/[<>]/g, "")
     .replace(/javascript:/gi, "")
     .replace(/on\w+=/gi, "")
@@ -117,9 +141,7 @@ function sanitizeBody(obj) {
   if (Array.isArray(obj)) return obj.map(sanitizeBody);
   if (typeof obj === "object") {
     const out = {};
-    for (const k of Object.keys(obj)) {
-      out[k] = sanitizeBody(obj[k]);
-    }
+    for (const key of Object.keys(obj)) out[key] = sanitizeBody(obj[key]);
     return out;
   }
   if (typeof obj === "string") return sanitizeString(obj);
@@ -139,6 +161,9 @@ module.exports = {
   apiLimiter,
   authLimiter,
   orderLimiter,
+  couponLimiter,
+  resetRequestLimiter,
+  resetConfirmLimiter,
   csrfProtection,
   issueCsrfCookie,
   sanitizeMiddleware,

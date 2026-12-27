@@ -1,9 +1,12 @@
-﻿﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Morikaa — أكل بيتي بطعم تحفة</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/css/base.css" />
   <link rel="stylesheet" href="/css/index.css" />
 </head>
@@ -20,16 +23,17 @@
         <a id="whatsapp-link" class="btn btn-whatsapp" target="_blank" rel="noopener">واتساب</a>
         <a id="login-link" class="btn btn-outline" href="/login">دخول</a>
         <a id="track-link" class="btn btn-outline" href="/track">تتبع طلب</a>
-        <a id="logout-btn" class="btn btn-outline hidden">خروج</a>
+        <a id="logout-btn" class="btn btn-outline hidden" href="#">خروج</a>
       </nav>
     </div>
   </header>
 
   <main class="container main-content">
     <section class="search-section">
-      <input id="search-input" type="search" placeholder="ابحث عن صنف..." autocomplete="off" />
+      <input id="search-input" type="search" placeholder="ابحث باسم الصنف أو الوصف أو التصنيف..." autocomplete="off" />
     </section>
 
+    <p id="menu-message" class="message"></p>
     <section id="menu-container" class="menu-container"></section>
   </main>
 
@@ -45,20 +49,32 @@
       <div class="row"><span>التوصيل</span><span id="cart-delivery">0</span></div>
       <div class="row total"><span>الإجمالي</span><span id="cart-total">0</span></div>
     </div>
-    <div class="cart-form">
+
+    <div id="cart-form-fields" class="cart-form">
       <label>كود الخصم
         <input id="coupon-input" type="text" placeholder="كود الكوبون" />
       </label>
       <div class="fulfillment-choice">
-        <label><input type="radio" name="fulfillment" value="pickup" checked /> استلام</label>
-        <label><input type="radio" name="fulfillment" value="delivery" /> توصيل</label>
+        <label><input type="radio" id="fulfillment-pickup" name="fulfillment" value="pickup" checked /> استلام</label>
+        <label><input type="radio" id="fulfillment-delivery" name="fulfillment" value="delivery" /> توصيل</label>
       </div>
       <label>الاسم <input id="customer-name" type="text" required /></label>
-      <label>الهاتف <input id="customer-phone" type="tel" required /></label>
-      <label id="address-label" class="hidden">العنوان <input id="customer-address" type="text" /></label>
+      <label>الهاتف <input id="customer-phone" type="tel" placeholder="01xxxxxxxxx" required /></label>
+      <label id="area-label" class="hidden">منطقة التوصيل
+        <select id="customer-area"></select>
+      </label>
+      <label id="address-label" class="hidden">العنوان بالتفصيل <input id="customer-address" type="text" /></label>
       <label>ملاحظات <textarea id="customer-notes" rows="2"></textarea></label>
       <button id="submit-order" class="btn btn-primary btn-block">إتمام الطلب</button>
       <p id="cart-message" class="message"></p>
+    </div>
+
+    <div id="order-success" class="order-success hidden">
+      <h3>تم تسجيل طلبك</h3>
+      <p id="success-code"></p>
+      <p class="order-success-note">ابعت الطلب على واتساب عشان المطبخ يبدأ يجهزه.</p>
+      <a id="success-whatsapp" class="btn btn-whatsapp btn-block" target="_blank" rel="noopener">إرسال الطلب على واتساب</a>
+      <a id="success-track" class="btn btn-outline btn-block">تتبع الطلب</a>
     </div>
   </aside>
 

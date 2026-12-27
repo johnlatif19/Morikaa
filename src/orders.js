@@ -1,135 +1,230 @@
+const crypto = require("crypto");
 const express = require("express");
 const prisma = require("./db");
-const { authRequired, adminRequired } = require("./auth");
+const { adminRequired } = require("./auth");
+const { wrap, httpError } = require("./http");
+const { normalizePhone } = require("./phone");
+const { startOfToday } = require("./time");
 
 const router = express.Router();
 
-function toInt(v) {
-  const n = Number.parseInt(v, 10);
-  return Number.isFinite(n) ? n : 0;
+const MAX_LINE_QUANTITY = 20;
+const MAX_LINES = 50;
+const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+function toInt(value, fallback = 0) {
+  const parsed = Number.parseInt(value, 10);
+  return Number.isFinite(parsed) ? parsed : fallback;
 }
 
 function generateCode() {
-  const n = Math.floor(1000 + Math.random() * 9000);
-  return `M-${n}`;
+  const bytes = crypto.randomBytes(8);
+  let body = "";
+  for (let i = 0; i < 8; i += 1) {
+    body += CODE_ALPHABET[bytes[i] % CODE_ALPHABET.length];
+  }
+  return `M-${body}`;
 }
 
-async function computeOrderTotals({ items, couponCode, fulfillment, settings, user }) {
-  if (!Array.isArray(items) || items.length === 0) {
-    return { error: "Cart is empty" };
+function parseAreas(settings) {
+  if (!settings || !settings.deliveryAreas) return [];
+  try {
+    const parsed =
+      typeof settings.deliveryAreas === "string"
+        ? JSON.parse(settings.deliveryAreas)
+        : settings.deliveryAreas;
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .map((area) => ({
+        name: String(area?.name || "").trim(),
+        fee: Math.max(0, toInt(area?.fee, 0)),
+      }))
+      .filter((area) => area.name.length > 0);
+  } catch {
+    return [];
   }
-  const itemIds = items.map((i) => String(i.itemId));
+}
+
+function findArea(areas, area, address) {
+  const wanted = String(area || "").trim();
+  if (wanted) {
+    const direct = areas.find((entry) => entry.name === wanted);
+    if (direct) return direct;
+  }
+  const text = String(address || "").trim();
+  if (text) {
+    const mentioned = areas.find((entry) => text.includes(entry.name));
+    if (mentioned) return mentioned;
+  }
+  return null;
+}
+
+function publicOrder(order) {
+  const firstName = String(order.customerName || "").trim().split(/\s+/)[0] || "";
+  return {
+    code: order.code,
+    firstName,
+    status: order.status,
+    fulfillment: order.fulfillment,
+    total: order.total,
+    placedAt: order.placedAt,
+    preparingAt: order.preparingAt,
+    readyAt: order.readyAt,
+    outForDeliveryAt: order.outForDeliveryAt,
+    deliveredAt: order.deliveredAt,
+    cancelledAt: order.status === "cancelled" ? order.updatedAt : null,
+    items: (order.items || []).map((line) => ({
+      name: line.name,
+      quantity: line.quantity,
+      lineTotal: line.lineTotal,
+    })),
+  };
+}
+
+function statusLabel(status) {
+  return (
+    {
+      placed: "تم استلام الطلب",
+      preparing: "بيتحضر",
+      ready: "جاهز للاستلام",
+      out_for_delivery: "خارج للتوصيل",
+      delivered: "تم التسليم",
+      cancelled: "ملغي",
+    }[status] || status
+  );
+}
+
+async function computeOrderTotals({ items, couponCode, fulfillment, settings, area, address }) {
+  if (!Array.isArray(items) || items.length === 0) {
+    return { error: "السلة فاضية" };
+  }
+  if (items.length > MAX_LINES) {
+    return { error: "عدد الأصناف في الطلب كبير أوي" };
+  }
+  const activeSettings = settings || {
+    minOrder: 0,
+    deliveryFee: 0,
+    deliveryMode: "fixed",
+    pickupEnabled: true,
+    deliveryEnabled: true,
+  };
+  if (fulfillment === "pickup" && activeSettings.pickupEnabled === false) {
+    return { error: "الاستلام من المطبخ متوقف حالياً" };
+  }
+  if (fulfillment === "delivery" && activeSettings.deliveryEnabled === false) {
+    return { error: "التوصيل متوقف حالياً، اختار استلام" };
+  }
+
+  const itemIds = items.map((entry) => String(entry.itemId));
   const dbItems = await prisma.item.findMany({
     where: { id: { in: itemIds }, visible: true },
     include: { category: true },
   });
-  const map = new Map(dbItems.map((i) => [i.id, i]));
+  const itemMap = new Map(dbItems.map((item) => [item.id, item]));
   const now = new Date();
   const activeOffers = await prisma.offer.findMany({
     where: { active: true, startsAt: { lte: now }, endsAt: { gte: now } },
   });
 
   const lineItems = [];
-  let subtotal = 0;
-
-  for (const raw of items) {
-    const id = String(raw.itemId);
-    const qty = toInt(raw.quantity);
-    if (qty <= 0) return { error: "Invalid quantity" };
-    const dbItem = map.get(id);
-    if (!dbItem) return { error: "Item not available" };
-    if (dbItem.soldOut) return { error: `Item sold out: ${dbItem.name}` };
+  for (const entry of items) {
+    const id = String(entry.itemId);
+    const quantity = toInt(entry.quantity);
+    if (quantity <= 0) return { error: "كمية غير صحيحة" };
+    if (quantity > MAX_LINE_QUANTITY) {
+      return { error: `أقصى كمية للصنف الواحد ${MAX_LINE_QUANTITY}` };
+    }
+    const dbItem = itemMap.get(id);
+    if (!dbItem) return { error: "فيه صنف مش متاح" };
+    if (dbItem.soldOut) return { error: `الصنف خلص: ${dbItem.name}` };
     if (dbItem.priceToday || dbItem.price === null) {
-      return { error: `Item not orderable: ${dbItem.name}` };
+      return { error: `الصنف ده بسعر اليوم، كلم المطبخ: ${dbItem.name}` };
     }
     let unitPrice = dbItem.price;
     for (const offer of activeOffers) {
-      if (offer.targetType === "item" && offer.targetId === dbItem.id) {
-        if (offer.type === "percent") {
-          unitPrice = Math.max(0, Math.round(unitPrice * (1 - offer.value / 100)));
-        } else if (offer.type === "fixed") {
-          unitPrice = Math.max(0, unitPrice - offer.value);
-        }
+      if (offer.targetType !== "item" || offer.targetId !== dbItem.id) continue;
+      if (offer.type === "percent") {
+        unitPrice = Math.max(0, Math.round(unitPrice * (1 - offer.value / 100)));
+      } else if (offer.type === "fixed") {
+        unitPrice = Math.max(0, unitPrice - offer.value);
       }
     }
-    const lineTotal = unitPrice * qty;
-    subtotal += lineTotal;
     lineItems.push({
       itemId: dbItem.id,
       name: dbItem.name,
       unitPrice,
-      quantity: qty,
-      lineTotal,
+      quantity,
+      lineTotal: unitPrice * quantity,
     });
   }
 
   for (const offer of activeOffers) {
-    if (offer.targetType === "category" && offer.targetId) {
-      for (const li of lineItems) {
-        const dbItem = map.get(li.itemId);
-        if (dbItem && dbItem.categoryId === offer.targetId) {
-          if (offer.type === "percent") {
-            li.unitPrice = Math.max(0, Math.round(li.unitPrice * (1 - offer.value / 100)));
-          } else if (offer.type === "fixed") {
-            li.unitPrice = Math.max(0, li.unitPrice - offer.value);
-          }
-          li.lineTotal = li.unitPrice * li.quantity;
-        }
+    if (offer.targetType !== "category" || !offer.targetId) continue;
+    for (const line of lineItems) {
+      const dbItem = itemMap.get(line.itemId);
+      if (!dbItem || dbItem.categoryId !== offer.targetId) continue;
+      if (offer.type === "percent") {
+        line.unitPrice = Math.max(0, Math.round(line.unitPrice * (1 - offer.value / 100)));
+      } else if (offer.type === "fixed") {
+        line.unitPrice = Math.max(0, line.unitPrice - offer.value);
       }
-      subtotal = lineItems.reduce((s, l) => s + l.lineTotal, 0);
+      line.lineTotal = line.unitPrice * line.quantity;
     }
   }
+
+  const subtotal = lineItems.reduce((sum, line) => sum + line.lineTotal, 0);
 
   let discount = 0;
   let coupon = null;
   if (couponCode) {
     const code = String(couponCode).toUpperCase().trim();
     coupon = await prisma.coupon.findUnique({ where: { code } });
-    if (!coupon) return { error: "Invalid coupon" };
-    if (!coupon.active) return { error: "Coupon inactive" };
-    if (coupon.expiresAt && coupon.expiresAt < now) return { error: "Coupon expired" };
+    if (!coupon) return { error: "كود الخصم غير صحيح" };
+    if (!coupon.active) return { error: "كود الخصم متوقف" };
+    if (coupon.expiresAt && coupon.expiresAt < now) return { error: "كود الخصم منتهي" };
     if (coupon.maxUses && coupon.usedCount >= coupon.maxUses) {
-      return { error: "Coupon exhausted" };
+      return { error: "كود الخصم خلص" };
     }
-    if (subtotal < coupon.minOrder) return { error: "Order below coupon minimum" };
+    if (subtotal < coupon.minOrder) {
+      return { error: `أقل قيمة للطلب بكود الخصم ${coupon.minOrder} جنيه` };
+    }
     if (coupon.type === "percent") {
-      discount = Math.round(subtotal * (coupon.value / 100));
+      discount = Math.round(subtotal * (Math.min(100, Math.max(0, coupon.value)) / 100));
     } else {
-      discount = Math.min(coupon.value, subtotal);
+      discount = Math.min(Math.max(0, coupon.value), subtotal);
     }
   }
 
   for (const offer of activeOffers) {
-    if (offer.targetType === "order") {
-      let extra = 0;
-      if (offer.type === "percent") {
-        extra = Math.round(subtotal * (offer.value / 100));
-      } else {
-        extra = Math.min(offer.value, subtotal);
-      }
-      discount = Math.max(discount, extra);
-    }
+    if (offer.targetType !== "order") continue;
+    const extra =
+      offer.type === "percent"
+        ? Math.round(subtotal * (Math.min(100, Math.max(0, offer.value)) / 100))
+        : Math.min(Math.max(0, offer.value), subtotal);
+    discount = Math.max(discount, extra);
   }
+  discount = Math.min(discount, subtotal);
 
   let deliveryFee = 0;
   if (fulfillment === "delivery") {
-    if (settings.deliveryMode === "fixed") {
-      deliveryFee = settings.deliveryFee || 0;
-    } else if (settings.deliveryMode === "area" && settings.deliveryAreas) {
-      try {
-        const areas = JSON.parse(settings.deliveryAreas);
-        const areaName = raw?.address ? null : null;
-        deliveryFee = settings.deliveryFee || 0;
-      } catch {
-        deliveryFee = settings.deliveryFee || 0;
+    if (activeSettings.deliveryMode === "area") {
+      const areas = parseAreas(activeSettings);
+      if (areas.length === 0) {
+        return { error: "مناطق التوصيل مش متحددة، اختار استلام أو كلم المطبخ" };
       }
+      const matched = findArea(areas, area, address);
+      if (!matched) {
+        return { error: "منطقتك مش ضمن مناطق التوصيل، كلم المطبخ" };
+      }
+      deliveryFee = matched.fee;
+    } else {
+      deliveryFee = Math.max(0, toInt(activeSettings.deliveryFee, 0));
     }
   }
 
-  const total = Math.max(0, subtotal - discount) + deliveryFee;
-
-  if (subtotal < (settings.minOrder || 0)) {
-    return { error: `Minimum order is ${settings.minOrder} EGP` };
+  const minimum = Math.max(0, toInt(activeSettings.minOrder, 0));
+  if (subtotal < minimum) {
+    return { error: `أقل قيمة للطلب ${minimum} جنيه` };
   }
 
   return {
@@ -137,20 +232,23 @@ async function computeOrderTotals({ items, couponCode, fulfillment, settings, us
     subtotal,
     discount,
     deliveryFee,
-    total,
+    total: Math.max(0, subtotal - discount) + deliveryFee,
     coupon,
   };
 }
 
-router.post("/public/validate-coupon", async (req, res) => {
-  try {
-    const { couponCode, items, fulfillment } = req.body || {};
+router.post(
+  "/public/validate-coupon",
+  wrap(async (req, res) => {
+    const { couponCode, items, fulfillment, area, address } = req.body || {};
     const settings = await prisma.settings.findUnique({ where: { id: "singleton" } });
     const result = await computeOrderTotals({
       items,
       couponCode,
       fulfillment,
-      settings: settings || { minOrder: 0, deliveryFee: 0, deliveryMode: "fixed" },
+      settings,
+      area,
+      address,
     });
     if (result.error) return res.status(400).json({ error: result.error });
     res.json({
@@ -159,52 +257,67 @@ router.post("/public/validate-coupon", async (req, res) => {
       deliveryFee: result.deliveryFee,
       total: result.total,
     });
-  } catch {
-    res.status(500).json({ error: "Server error" });
-  }
-});
+  })
+);
 
-router.post("/public/orders", async (req, res) => {
-  try {
-    const { customerName, customerPhone, address, notes, fulfillment, items, couponCode } = req.body || {};
-    if (!customerName || !customerPhone) {
-      return res.status(400).json({ error: "Missing customer info" });
+router.post(
+  "/public/orders",
+  wrap(async (req, res) => {
+    const { customerName, customerPhone, address, notes, fulfillment, items, couponCode, area } =
+      req.body || {};
+    const name = String(customerName || "").trim();
+    if (name.length < 2 || name.length > 80) {
+      return res.status(400).json({ error: "اكتب اسم صحيح" });
+    }
+    const phone = normalizePhone(customerPhone);
+    if (!phone) {
+      return res.status(400).json({ error: "اكتب رقم موبايل مصري صحيح" });
     }
     if (!fulfillment || !["pickup", "delivery"].includes(fulfillment)) {
-      return res.status(400).json({ error: "Invalid fulfillment" });
+      return res.status(400).json({ error: "اختار استلام أو توصيل" });
     }
-    if (fulfillment === "delivery" && !address) {
-      return res.status(400).json({ error: "Address required" });
+    const addressText = address ? String(address).trim() : "";
+    if (fulfillment === "delivery" && addressText.length < 5) {
+      return res.status(400).json({ error: "اكتب عنوان التوصيل بالتفصيل" });
     }
+    if (addressText.length > 200) {
+      return res.status(400).json({ error: "العنوان طويل أوي" });
+    }
+    const notesText = notes ? String(notes).trim() : "";
+    if (notesText.length > 300) {
+      return res.status(400).json({ error: "الملاحظات طويلة أوي" });
+    }
+
     const settings = await prisma.settings.findUnique({ where: { id: "singleton" } });
-    if (settings?.pauseOrders) {
-      return res.status(503).json({ error: "Orders paused" });
+    if (settings && settings.pauseOrders) {
+      return res.status(503).json({ error: "المطبخ واقف عن استلام الطلبات حالياً" });
     }
+
     const result = await computeOrderTotals({
       items,
       couponCode,
       fulfillment,
-      settings: settings || { minOrder: 0, deliveryFee: 0, deliveryMode: "fixed" },
+      settings,
+      area,
+      address: addressText,
     });
     if (result.error) return res.status(400).json({ error: result.error });
 
     let code = generateCode();
-    let attempts = 0;
-    while (attempts < 5) {
+    for (let attempt = 0; attempt < 6; attempt += 1) {
       const exists = await prisma.order.findUnique({ where: { code } });
       if (!exists) break;
       code = generateCode();
-      attempts++;
     }
 
     const order = await prisma.$transaction(async (tx) => {
       const created = await tx.order.create({
         data: {
           code,
-          customerName: String(customerName),
-          customerPhone: String(customerPhone),
-          address: address ? String(address) : null,
-          notes: notes ? String(notes) : null,
+          customerName: name,
+          customerPhone: phone,
+          address: fulfillment === "delivery" ? addressText : null,
+          notes: notesText || null,
           fulfillment,
           status: "placed",
           subtotal: result.subtotal,
@@ -213,22 +326,33 @@ router.post("/public/orders", async (req, res) => {
           total: result.total,
           couponCode: result.coupon ? result.coupon.code : null,
           items: {
-            create: result.lineItems.map((li) => ({
-              itemId: li.itemId,
-              name: li.name,
-              unitPrice: li.unitPrice,
-              quantity: li.quantity,
-              lineTotal: li.lineTotal,
+            create: result.lineItems.map((line) => ({
+              itemId: line.itemId,
+              name: line.name,
+              unitPrice: line.unitPrice,
+              quantity: line.quantity,
+              lineTotal: line.lineTotal,
             })),
           },
         },
         include: { items: true },
       });
       if (result.coupon) {
-        await tx.coupon.update({
-          where: { id: result.coupon.id },
-          data: { usedCount: { increment: 1 } },
-        });
+        if (result.coupon.maxUses) {
+          const claimed = await tx.coupon.updateMany({
+            where: {
+              id: result.coupon.id,
+              usedCount: { lt: result.coupon.maxUses },
+            },
+            data: { usedCount: { increment: 1 } },
+          });
+          if (claimed.count === 0) throw httpError(409, "كود الخصم خلص");
+        } else {
+          await tx.coupon.update({
+            where: { id: result.coupon.id },
+            data: { usedCount: { increment: 1 } },
+          });
+        }
         await tx.couponRedemption.create({
           data: { couponId: result.coupon.id, orderId: created.id },
         });
@@ -237,93 +361,188 @@ router.post("/public/orders", async (req, res) => {
     });
 
     res.json({ order });
-  } catch {
-    res.status(500).json({ error: "Server error" });
-  }
-});
+  })
+);
 
-router.get("/public/track/:code", async (req, res) => {
-  try {
+router.get(
+  "/public/track/:code",
+  wrap(async (req, res) => {
+    const code = String(req.params.code || "").trim().toUpperCase();
+    if (!/^M-[A-Z0-9]{4,12}$/.test(code)) {
+      return res.status(404).json({ error: "الطلب غير موجود" });
+    }
     const order = await prisma.order.findUnique({
-      where: { code: String(req.params.code).toUpperCase() },
+      where: { code },
       include: { items: true },
     });
-    if (!order) return res.status(404).json({ error: "Not found" });
-    res.json({ order });
-  } catch {
-    res.status(500).json({ error: "Server error" });
-  }
-});
+    if (!order) return res.status(404).json({ error: "الطلب غير موجود" });
+    res.json({ order: publicOrder(order) });
+  })
+);
 
-router.get("/admin/orders", adminRequired, async (req, res) => {
-  try {
-    const { status, fulfillment } = req.query || {};
+router.get(
+  "/admin/orders",
+  adminRequired,
+  wrap(async (req, res) => {
+    const { status, fulfillment, q } = req.query || {};
+    const page = Math.max(1, toInt(req.query.page, 1));
+    const pageSize = Math.min(100, Math.max(1, toInt(req.query.pageSize, 20)));
     const where = {};
     if (status) where.status = String(status);
     if (fulfillment) where.fulfillment = String(fulfillment);
-    const orders = await prisma.order.findMany({
-      where,
-      orderBy: { createdAt: "desc" },
-      include: { items: true },
-      take: 200,
+    const search = String(q || "").trim();
+    if (search) {
+      where.OR = [
+        { code: { contains: search } },
+        { customerName: { contains: search } },
+        { customerPhone: { contains: search } },
+      ];
+    }
+    const [total, orders] = await Promise.all([
+      prisma.order.count({ where }),
+      prisma.order.findMany({
+        where,
+        orderBy: { createdAt: "desc" },
+        include: { items: true },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+    ]);
+    res.json({
+      orders,
+      page,
+      pageSize,
+      total,
+      pages: Math.max(1, Math.ceil(total / pageSize)),
     });
-    res.json({ orders });
-  } catch {
-    res.status(500).json({ error: "Server error" });
-  }
-});
+  })
+);
 
 const stageOrder = {
   pickup: ["placed", "preparing", "ready", "delivered"],
   delivery: ["placed", "preparing", "out_for_delivery", "delivered"],
 };
 
-router.post("/admin/orders/:id/advance", adminRequired, async (req, res) => {
-  try {
+router.post(
+  "/admin/orders/:id/advance",
+  adminRequired,
+  wrap(async (req, res) => {
     const order = await prisma.order.findUnique({ where: { id: req.params.id } });
-    if (!order) return res.status(404).json({ error: "Not found" });
-    const seq = stageOrder[order.fulfillment] || stageOrder.pickup;
-    const idx = seq.indexOf(order.status);
-    if (idx === -1 || idx >= seq.length - 1) {
-      return res.status(400).json({ error: "Already final" });
+    if (!order) return res.status(404).json({ error: "الطلب غير موجود" });
+    if (order.status === "cancelled") {
+      return res.status(400).json({ error: "الطلب ملغي" });
     }
-    const next = seq[idx + 1];
+    const sequence = stageOrder[order.fulfillment] || stageOrder.pickup;
+    const index = sequence.indexOf(order.status);
+    if (index === -1 || index >= sequence.length - 1) {
+      return res.status(400).json({ error: "الطلب وصل لآخر مرحلة" });
+    }
+    const next = sequence[index + 1];
     const data = { status: next };
     const now = new Date();
     if (next === "preparing") data.preparingAt = now;
     if (next === "ready") data.readyAt = now;
     if (next === "out_for_delivery") data.outForDeliveryAt = now;
     if (next === "delivered") data.deliveredAt = now;
-    const updated = await prisma.order.update({
-      where: { id: order.id },
-      data,
+    const updated = await prisma.order.update({ where: { id: order.id }, data });
+    res.json({ order: updated });
+  })
+);
+
+router.post(
+  "/admin/orders/:id/cancel",
+  adminRequired,
+  wrap(async (req, res) => {
+    const order = await prisma.order.findUnique({ where: { id: req.params.id } });
+    if (!order) return res.status(404).json({ error: "الطلب غير موجود" });
+    if (order.status === "cancelled") {
+      return res.status(400).json({ error: "الطلب ملغي بالفعل" });
+    }
+    if (order.status === "delivered") {
+      return res.status(400).json({ error: "مينفعش تلغي طلب تم تسليمه" });
+    }
+    const updated = await prisma.$transaction(async (tx) => {
+      const cancelled = await tx.order.update({
+        where: { id: order.id },
+        data: { status: "cancelled" },
+      });
+      if (order.couponCode) {
+        const coupon = await tx.coupon.findUnique({ where: { code: order.couponCode } });
+        if (coupon) {
+          const redemption = await tx.couponRedemption.findFirst({
+            where: { couponId: coupon.id, orderId: order.id },
+          });
+          if (redemption) {
+            await tx.couponRedemption.delete({ where: { id: redemption.id } });
+            await tx.coupon.update({
+              where: { id: coupon.id },
+              data: { usedCount: { decrement: 1 } },
+            });
+          }
+        }
+      }
+      return cancelled;
     });
     res.json({ order: updated });
-  } catch {
-    res.status(500).json({ error: "Server error" });
-  }
-});
+  })
+);
 
-router.get("/admin/orders/:id/whatsapp", adminRequired, async (req, res) => {
-  try {
+router.get(
+  "/admin/orders/:id/whatsapp",
+  adminRequired,
+  wrap(async (req, res) => {
     const order = await prisma.order.findUnique({
       where: { id: req.params.id },
       include: { items: true },
     });
-    if (!order) return res.status(404).json({ error: "Not found" });
-    const settings = await prisma.settings.findUnique({ where: { id: "singleton" } });
-    const phone = (settings?.whatsappNumber || process.env.WHATSAPP_NUMBER || "201272642615").replace(/\D/g, "");
+    if (!order) return res.status(404).json({ error: "الطلب غير موجود" });
+    const phone = String(order.customerPhone || "").replace(/\D/g, "");
+    if (!phone) return res.status(400).json({ error: "رقم العميل غير موجود" });
     const lines = [
       `أهلاً ${order.customerName}،`,
-      `طلبك رقم ${order.code} جاهز!`,
-      order.fulfillment === "pickup" ? "جاهز للاستلام من المطبخ." : "خارج للتوصيل.",
+      `طلبك رقم ${order.code} — ${statusLabel(order.status)}`,
+      ...order.items.map((line) => `• ${line.name} × ${line.quantity} = ${line.lineTotal} جنيه`),
       `الإجمالي: ${order.total} جنيه`,
+      order.fulfillment === "pickup" ? "الاستلام من المطبخ." : `التوصيل على: ${order.address || ""}`,
     ];
-    const msg = encodeURIComponent(lines.join("\n"));
-    res.json({ url: `https://wa.me/${phone}?text=${msg}` });
-  } catch {
-    res.status(500).json({ error: "Server error" });
-  }
-});
+    const url = `https://wa.me/${phone}?text=${encodeURIComponent(lines.join("\n"))}`;
+    if (String(req.query.redirect || "") === "1") return res.redirect(url);
+    res.json({ url });
+  })
+);
 
-module.exports = { router, computeOrderTotals };
+router.get(
+  "/admin/report",
+  adminRequired,
+  wrap(async (req, res) => {
+    const start = startOfToday();
+    const ordersToday = await prisma.order.findMany({
+      where: { createdAt: { gte: start }, status: { not: "cancelled" } },
+      include: { items: true },
+    });
+    const revenueToday = ordersToday.reduce((sum, order) => sum + order.total, 0);
+    const itemCounts = {};
+    for (const order of ordersToday) {
+      for (const line of order.items) {
+        itemCounts[line.name] = (itemCounts[line.name] || 0) + line.quantity;
+      }
+    }
+    const top5 = Object.entries(itemCounts)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5)
+      .map(([name, qty]) => ({ name, qty }));
+    const couponsUsed = await prisma.couponRedemption.findMany({
+      where: { createdAt: { gte: start } },
+      include: { coupon: true },
+    });
+    res.json({
+      ordersToday: ordersToday.length,
+      revenueToday,
+      top5,
+      couponsUsed,
+      dayStartsAt: start.toISOString(),
+    });
+  })
+);
+
+module.exports = { router, computeOrderTotals, parseAreas, publicOrder, statusLabel };

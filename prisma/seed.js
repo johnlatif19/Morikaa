@@ -1,32 +1,48 @@
+require("dotenv").config();
 const { PrismaClient } = require("@prisma/client");
 const bcrypt = require("bcryptjs");
 
 const prisma = new PrismaClient();
 
 async function main() {
-  const ownerEmail = process.env.OWNER_EMAIL || "owner@morikaa.com";
-  const ownerPass = process.env.OWNER_PASSWORD || "Morikaa@2026";
-  const hash = await bcrypt.hash(ownerPass, 10);
+  const ownerEmail = String(process.env.OWNER_EMAIL || "").trim().toLowerCase();
+  const ownerPass = String(process.env.OWNER_PASSWORD || "");
 
-  await prisma.user.upsert({
-    where: { email: ownerEmail },
-    update: {},
-    create: {
-      email: ownerEmail,
-      password: hash,
-      name: "Owner",
-      role: "owner",
-    },
-  });
+  if (ownerEmail && ownerPass) {
+    if (ownerPass.length < 8) {
+      throw new Error("OWNER_PASSWORD must be at least 8 characters");
+    }
+    const hash = await bcrypt.hash(ownerPass, 10);
+    await prisma.user.upsert({
+      where: { email: ownerEmail },
+      update: {},
+      create: {
+        email: ownerEmail,
+        password: hash,
+        name: "Owner",
+        role: "owner",
+      },
+    });
+    console.log(`Admin account ready: ${ownerEmail}`);
+  } else if (ownerEmail || ownerPass) {
+    throw new Error("Set both OWNER_EMAIL and OWNER_PASSWORD, or neither of them");
+  } else {
+    console.log(
+      "Skipping the admin account: OWNER_EMAIL and OWNER_PASSWORD are not set. Use `npm run owner:set -- <email> <password>` to create or reset the owner account."
+    );
+  }
+
+  const whatsappNumber = String(process.env.WHATSAPP_NUMBER || "").replace(/\D/g, "");
 
   await prisma.settings.upsert({
     where: { id: "singleton" },
     update: {},
     create: {
       id: "singleton",
-      whatsappNumber: "201272642615",
+      ...(whatsappNumber ? { whatsappNumber } : {}),
       minOrder: 0,
       deliveryFee: 0,
+      deliveryMode: "fixed",
       pickupEnabled: true,
       deliveryEnabled: true,
       pauseOrders: false,
@@ -111,30 +127,30 @@ async function main() {
       name: "فطائر",
       items: [
         ["فطيرة شرقي سمن وجبنة", 175, null],
-        ["فطير مشلتت كبير سمن بلدي", 220, "كبير"],
-        ["فطير مشلتت وسط سمن بلدي", 180, "وسط"],
+        ["فطير مشلتت كبير سمن بلدي", 220, null],
+        ["فطير مشلتت وسط سمن بلدي", 180, null],
       ],
     },
     {
       name: "خضار فريش وأسماك",
       items: [
-        ["خضار فريش", null, "حسب سعر اليوم"],
-        ["أسماك", null, "حسب سعر اليوم"],
+        ["خضار فريش", null, null],
+        ["أسماك", null, null],
       ],
     },
   ];
 
-  for (let ci = 0; ci < menu.length; ci++) {
-    const cat = menu[ci];
-    const existing = await prisma.category.findFirst({ where: { name: cat.name } });
+  for (let categoryIndex = 0; categoryIndex < menu.length; categoryIndex += 1) {
+    const categoryData = menu[categoryIndex];
+    const existing = await prisma.category.findFirst({ where: { name: categoryData.name } });
     let category = existing;
     if (!category) {
       category = await prisma.category.create({
-        data: { name: cat.name, sortOrder: ci, visible: true },
+        data: { name: categoryData.name, sortOrder: categoryIndex, visible: true },
       });
     }
-    for (let ii = 0; ii < cat.items.length; ii++) {
-      const [name, price, unit] = cat.items[ii];
+    for (let itemIndex = 0; itemIndex < categoryData.items.length; itemIndex += 1) {
+      const [name, price, unit] = categoryData.items[itemIndex];
       const priceToday = price === null;
       const found = await prisma.item.findFirst({
         where: { name, categoryId: category.id },
@@ -149,7 +165,7 @@ async function main() {
             categoryId: category.id,
             visible: true,
             soldOut: false,
-            sortOrder: ii,
+            sortOrder: itemIndex,
           },
         });
       }
@@ -160,8 +176,8 @@ async function main() {
 }
 
 main()
-  .catch((e) => {
-    console.error(e);
+  .catch((error) => {
+    console.error(error);
     process.exit(1);
   })
   .finally(async () => {

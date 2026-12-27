@@ -1,31 +1,27 @@
 {
   "version": 2,
-  "cleanUrls": true,
   "functions": {
     "api/index.js": {
       "maxDuration": 10,
       "memory": 1024
     }
   },
-  "redirects": [
-    {
-      "source": "/",
-      "destination": "/login",
-      "permanent": false
-    }
-  ],
   "rewrites": [
     {
       "source": "/api/(.*)",
       "destination": "/api"
     },
     {
-      "source": "/track/(.*)",
+      "source": "/",
+      "destination": "/public/index.html"
+    },
+    {
+      "source": "/track",
       "destination": "/public/track.html"
     },
     {
-      "source": "/login-admin",
-      "destination": "/public/login-admin.html"
+      "source": "/track/(.*)",
+      "destination": "/public/track.html"
     },
     {
       "source": "/login",
@@ -34,6 +30,10 @@
     {
       "source": "/register",
       "destination": "/public/register.html"
+    },
+    {
+      "source": "/login-admin",
+      "destination": "/public/login-admin.html"
     },
     {
       "source": "/dashboard-admin",

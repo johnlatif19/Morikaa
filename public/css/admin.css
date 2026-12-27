@@ -57,3 +57,54 @@
 }
 .status-badge.delivered { background: #d4edda; color: #155724; }
 .status-badge.cancelled { background: #f8d7da; color: #721c24; }
+.admin-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.admin-field { display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; color: var(--muted); }
+.admin-field input, .admin-field select {
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 0.9rem;
+  color: var(--text);
+}
+.admin-check { display: inline-flex; align-items: center; gap: 6px; font-size: 0.85rem; }
+.admin-hint { color: var(--muted); font-size: 0.85rem; margin: 6px 0; }
+.admin-thumb { width: 120px; height: 80px; object-fit: cover; border-radius: 8px; margin: 8px 0; display: block; }
+.areas-list { margin: 8px 0; }
+.area-row input { max-width: 200px; }
+.report-row { padding: 2px 0; font-size: 0.95rem; }
+.pager { justify-content: center; margin-top: 12px; }
+
+.order-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.order-meta { color: var(--muted); font-size: 0.85rem; margin: 4px 0; }
+.order-line { font-size: 0.9rem; }
+.order-items {
+  border-top: 1px solid var(--border);
+  margin-top: 8px;
+  padding-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.order-item { display: flex; justify-content: space-between; font-size: 0.9rem; }
+.order-totals {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--border);
+  margin-top: 8px;
+  padding-top: 8px;
+  font-size: 0.9rem;
+}
+.status-badge.placed { background: var(--cream-dark); color: var(--maroon); }
+.status-badge.preparing { background: #fff3cd; color: #7a5b00; }
+.status-badge.ready { background: #d1ecf1; color: #0c5460; }
+.status-badge.out_for_delivery { background: #cce5ff; color: #004085; }
+a.admin-btn { text-decoration: none; display: inline-block; }
+
+.admin-btn:disabled { opacity: 0.6; cursor: not-allowed; }

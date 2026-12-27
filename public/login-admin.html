@@ -1,9 +1,12 @@
-﻿﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>دخول الإدارة — Morikaa</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/css/base.css" />
   <link rel="stylesheet" href="/css/auth.css" />
 </head>
@@ -17,6 +20,22 @@
       <button type="submit" class="btn btn-primary btn-block">دخول</button>
       <p id="admin-login-message" class="message"></p>
     </form>
+    <p class="auth-link"><a href="#" id="reset-open">نسيت كلمة المرور؟</a></p>
+    <div id="reset-panel" class="reset-panel hidden">
+      <h2>استعادة كلمة المرور</h2>
+      <p class="reset-hint">اكتب بريدك الإلكتروني، هيوصلك كود من ٦ أرقام على الإيميل.</p>
+      <label>البريد الإلكتروني <input id="reset-email" type="email" autocomplete="email" required /></label>
+      <button type="button" id="reset-send" class="btn btn-primary btn-block">ابعت الكود</button>
+      <div id="reset-step-two" class="hidden">
+        <label>الكود (٦ أرقام) <input id="reset-code" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" /></label>
+        <label>كلمة المرور الجديدة <input id="reset-password" type="password" autocomplete="new-password" /></label>
+        <label>تأكيد كلمة المرور <input id="reset-password-confirm" type="password" autocomplete="new-password" /></label>
+        <button type="button" id="reset-confirm" class="btn btn-primary btn-block">احفظ كلمة المرور</button>
+      </div>
+      <p id="reset-message" class="message"></p>
+      <p class="auth-link"><a href="#" id="reset-back">رجوع لتسجيل الدخول</a></p>
+    </div>
+    <p class="auth-link"><a href="/">رجوع للمنيو</a></p>
   </div>
 
   <script src="/js/api.js"></script>

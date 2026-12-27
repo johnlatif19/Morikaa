@@ -1,4 +1,4 @@
-﻿﻿.offer-banner {
+﻿.offer-banner {
   background: var(--maroon);
   color: #fff;
   text-align: center;
@@ -6,7 +6,7 @@
   font-weight: 600;
 }
 
-.main-content { padding: 24px 0 100px; }
+.main-content { padding: 24px 16px 100px; }
 
 .search-section { margin-bottom: 20px; }
 .search-section input {
@@ -75,7 +75,7 @@
 .cart-toggle {
   position: fixed;
   bottom: 20px;
-  left: 20px;
+  inset-inline-start: 20px;
   background: var(--maroon);
   color: #fff;
   border: none;
@@ -91,8 +91,8 @@
 .cart-panel {
   position: fixed;
   bottom: 0;
-  right: 0;
-  left: 0;
+  inset-inline-start: 0;
+  inset-inline-end: 0;
   max-height: 85vh;
   background: #fff;
   border-radius: 20px 20px 0 0;
@@ -105,7 +105,7 @@
   gap: 12px;
 }
 @media (min-width: 640px) {
-  .cart-panel { right: 20px; left: auto; width: 420px; border-radius: 20px; bottom: 20px; }
+  .cart-panel { inset-inline-end: 20px; inset-inline-start: auto; width: 420px; border-radius: 20px; bottom: 20px; }
 }
 
 .cart-header { display: flex; justify-content: space-between; align-items: center; }
@@ -153,5 +153,34 @@
 
 @media (max-width: 640px) {
   .items-grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
-  .cart-toggle { bottom: 16px; left: 16px; padding: 12px 16px; }
+  .cart-toggle { bottom: 16px; inset-inline-start: 16px; padding: 12px 16px; }
 }
+.cart-form select {
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 0.9rem;
+  background: #fff;
+}
+.cart-form button:disabled { opacity: 0.6; cursor: not-allowed; }
+.cart-empty { color: var(--muted); font-size: 0.9rem; text-align: center; }
+
+.item-image-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--maroon);
+  font-weight: 700;
+  letter-spacing: 1px;
+  background: var(--cream-dark);
+}
+
+.order-success {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  text-align: center;
+}
+.order-success h3 { color: var(--success); }
+.order-success-note { color: var(--muted); font-size: 0.9rem; }

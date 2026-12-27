@@ -3,351 +3,603 @@ const cloudinary = require("cloudinary").v2;
 const multer = require("multer");
 const prisma = require("./db");
 const { adminRequired, ownerRequired } = require("./auth");
+const { config } = require("./env");
+const { wrap, httpError } = require("./http");
 
 const router = express.Router();
 
-cloudinary.config({
-  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
-  api_key: process.env.CLOUDINARY_API_KEY,
-  api_secret: process.env.CLOUDINARY_API_SECRET,
-});
+if (config.cloudinaryEnabled) {
+  cloudinary.config({
+    cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+    api_key: process.env.CLOUDINARY_API_KEY,
+    api_secret: process.env.CLOUDINARY_API_SECRET,
+  });
+}
+
+const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 5 * 1024 * 1024 },
+  limits: { fileSize: 5 * 1024 * 1024, files: 1 },
   fileFilter(req, file, cb) {
-    const ok = ["image/jpeg", "image/png", "image/webp"].includes(file.mimetype);
-    cb(null, ok);
+    if (!ALLOWED_IMAGE_TYPES.includes(file.mimetype)) {
+      return cb(
+        httpError(400, "صيغة الصورة غير مدعومة، استخدم JPG أو PNG أو WEBP")
+      );
+    }
+    return cb(null, true);
   },
 });
 
-function toInt(v, fallback = 0) {
-  const n = Number.parseInt(v, 10);
-  return Number.isFinite(n) ? n : fallback;
+function imageUpload(req, res, next) {
+  upload.single("image")(req, res, (err) => {
+    if (!err) return next();
+    if (err.code === "LIMIT_FILE_SIZE") {
+      return res.status(413).json({ error: "حجم الصورة أكبر من 5 ميجا" });
+    }
+    if (err.statusCode) return res.status(err.statusCode).json({ error: err.message });
+    console.error("[upload]", err);
+    return res.status(400).json({ error: "تعذر رفع الصورة" });
+  });
 }
 
-router.get("/public/menu", async (req, res) => {
-  try {
+function toInt(value, fallback = 0) {
+  const parsed = Number.parseInt(value, 10);
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+function toBool(value) {
+  return value === true || value === "true" || value === "1" || value === 1;
+}
+
+function publicSettings(settings) {
+  if (!settings) return null;
+  return {
+    whatsappNumber: settings.whatsappNumber,
+    minOrder: settings.minOrder,
+    deliveryFee: settings.deliveryFee,
+    deliveryMode: settings.deliveryMode,
+    deliveryAreas: settings.deliveryAreas,
+    pickupEnabled: settings.pickupEnabled,
+    deliveryEnabled: settings.deliveryEnabled,
+    pauseOrders: settings.pauseOrders,
+    hours: settings.hours,
+  };
+}
+
+async function uploadImage(file) {
+  if (!config.cloudinaryEnabled) {
+    throw httpError(
+      503,
+      "رفع الصور مش مفعّل. لازم تضيف CLOUDINARY_CLOUD_NAME و CLOUDINARY_API_KEY و CLOUDINARY_API_SECRET في إعدادات النشر"
+    );
+  }
+  const uploaded = await new Promise((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream(
+      { folder: "morikaa/items", resource_type: "image" },
+      (err, result) => (err ? reject(err) : resolve(result))
+    );
+    stream.end(file.buffer);
+  });
+  return uploaded.secure_url;
+}
+
+function validateItemInput(body, isUpdate) {
+  const data = {};
+  if (body.name !== undefined || !isUpdate) {
+    const name = String(body.name || "").trim();
+    if (name.length < 1 || name.length > 80) {
+      return { error: "اسم الصنف مطلوب (80 حرف كحد أقصى)" };
+    }
+    data.name = name;
+  }
+  if (body.description !== undefined || !isUpdate) {
+    const description = String(body.description || "").trim();
+    if (description.length > 300) return { error: "الوصف طويل أوي" };
+    data.description = description || null;
+  }
+  if (body.unit !== undefined || !isUpdate) {
+    const unit = String(body.unit || "").trim();
+    if (unit.length > 30) return { error: "الوحدة طويلة أوي" };
+    data.unit = unit || null;
+  }
+  if (body.categoryId !== undefined || !isUpdate) {
+    const categoryId = String(body.categoryId || "").trim();
+    if (!categoryId) return { error: "اختار التصنيف" };
+    data.categoryId = categoryId;
+  }
+  if (body.priceToday !== undefined) {
+    const priceToday = toBool(body.priceToday);
+    data.priceToday = priceToday;
+    if (priceToday) {
+      data.price = null;
+    } else {
+      const price = toInt(body.price, -1);
+      if (price < 0) return { error: "اكتب سعر صحيح" };
+      data.price = price;
+    }
+  } else if (body.price !== undefined) {
+    const price = toInt(body.price, -1);
+    if (price < 0) return { error: "اكتب سعر صحيح" };
+    data.price = price;
+  } else if (!isUpdate) {
+    return { error: "اكتب سعر الصنف أو اختار سعر اليوم" };
+  }
+  if (body.visible !== undefined || !isUpdate) data.visible = body.visible === undefined ? true : toBool(body.visible);
+  if (body.soldOut !== undefined || !isUpdate) data.soldOut = body.soldOut === undefined ? false : toBool(body.soldOut);
+  if (body.sortOrder !== undefined) data.sortOrder = toInt(body.sortOrder, 0);
+  return { data };
+}
+
+router.get(
+  "/public/menu",
+  wrap(async (req, res) => {
+    const q = String(req.query.q || "").trim();
+    const itemWhere = { visible: true };
+    if (q) {
+      itemWhere.OR = [
+        { name: { contains: q } },
+        { description: { contains: q } },
+        { category: { name: { contains: q } } },
+      ];
+    }
     const categories = await prisma.category.findMany({
       where: { visible: true },
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
       include: {
         items: {
-          where: { visible: true },
+          where: itemWhere,
           orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
         },
       },
     });
-    const settings = await prisma.settings.findUnique({
-      where: { id: "singleton" },
-    });
+    const settings = await prisma.settings.findUnique({ where: { id: "singleton" } });
     const now = new Date();
     const offers = await prisma.offer.findMany({
       where: { active: true, startsAt: { lte: now }, endsAt: { gte: now } },
       orderBy: { createdAt: "desc" },
     });
-    res.json({ categories, settings, offers });
-  } catch {
-    res.status(500).json({ error: "Server error" });
-  }
-});
+    res.json({
+      categories: q ? categories.filter((category) => category.items.length > 0) : categories,
+      settings: publicSettings(settings),
+      offers,
+    });
+  })
+);
 
-router.get("/admin/categories", adminRequired, async (req, res) => {
-  const categories = await prisma.category.findMany({
-    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-  });
-  res.json({ categories });
-});
+router.get(
+  "/public/settings",
+  wrap(async (req, res) => {
+    const settings = await prisma.settings.findUnique({ where: { id: "singleton" } });
+    res.json({ settings: publicSettings(settings) });
+  })
+);
 
-router.post("/admin/categories", adminRequired, async (req, res) => {
-  try {
+router.get(
+  "/admin/categories",
+  adminRequired,
+  wrap(async (req, res) => {
+    const categories = await prisma.category.findMany({
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    });
+    res.json({ categories });
+  })
+);
+
+router.post(
+  "/admin/categories",
+  adminRequired,
+  wrap(async (req, res) => {
     const { name, sortOrder, visible } = req.body || {};
-    if (!name) return res.status(400).json({ error: "Name required" });
-    const c = await prisma.category.create({
+    const cleanName = String(name || "").trim();
+    if (!cleanName) return res.status(400).json({ error: "اسم التصنيف مطلوب" });
+    if (cleanName.length > 60) return res.status(400).json({ error: "اسم التصنيف طويل أوي" });
+    const category = await prisma.category.create({
       data: {
-        name: String(name),
+        name: cleanName,
         sortOrder: toInt(sortOrder, 0),
-        visible: visible !== false,
+        visible: visible === undefined ? true : toBool(visible),
       },
     });
-    res.json({ category: c });
-  } catch {
-    res.status(500).json({ error: "Server error" });
-  }
-});
+    res.json({ category });
+  })
+);
 
-router.put("/admin/categories/:id", adminRequired, async (req, res) => {
-  try {
+router.put(
+  "/admin/categories/:id",
+  adminRequired,
+  wrap(async (req, res) => {
     const { name, sortOrder, visible } = req.body || {};
     const data = {};
-    if (name !== undefined) data.name = String(name);
+    if (name !== undefined) {
+      const cleanName = String(name).trim();
+      if (!cleanName) return res.status(400).json({ error: "اسم التصنيف مطلوب" });
+      if (cleanName.length > 60) return res.status(400).json({ error: "اسم التصنيف طويل أوي" });
+      data.name = cleanName;
+    }
     if (sortOrder !== undefined) data.sortOrder = toInt(sortOrder, 0);
-    if (visible !== undefined) data.visible = !!visible;
-    const c = await prisma.category.update({
-      where: { id: req.params.id },
-      data,
-    });
-    res.json({ category: c });
-  } catch {
-    res.status(500).json({ error: "Server error" });
-  }
-});
+    if (visible !== undefined) data.visible = toBool(visible);
+    const category = await prisma.category.update({ where: { id: req.params.id }, data });
+    res.json({ category });
+  })
+);
 
-router.delete("/admin/categories/:id", adminRequired, async (req, res) => {
-  try {
+router.delete(
+  "/admin/categories/:id",
+  adminRequired,
+  wrap(async (req, res) => {
+    const itemsCount = await prisma.item.count({ where: { categoryId: req.params.id } });
+    if (itemsCount > 0) {
+      return res.status(400).json({ error: "التصنيف فيه أصناف، انقلها أو احذفها الأول" });
+    }
     await prisma.category.delete({ where: { id: req.params.id } });
     res.json({ ok: true });
-  } catch {
-    res.status(500).json({ error: "Server error" });
-  }
-});
+  })
+);
 
-router.get("/admin/items", adminRequired, async (req, res) => {
-  const items = await prisma.item.findMany({
-    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-    include: { category: true },
-  });
-  res.json({ items });
-});
+router.get(
+  "/admin/items",
+  adminRequired,
+  wrap(async (req, res) => {
+    const items = await prisma.item.findMany({
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+      include: { category: true },
+    });
+    res.json({ items });
+  })
+);
 
 router.post(
   "/admin/items",
   adminRequired,
-  upload.single("image"),
-  async (req, res) => {
-    try {
-      const { name, description, price, unit, categoryId, priceToday, visible, soldOut, sortOrder } = req.body || {};
-      if (!name || !categoryId) return res.status(400).json({ error: "Missing fields" });
-      const isPriceToday = priceToday === "true" || priceToday === true;
-      let imageUrl = null;
-      if (req.file) {
-        const uploaded = await new Promise((resolve, reject) => {
-          const stream = cloudinary.uploader.upload_stream(
-            { folder: "morikaa/items", resource_type: "image" },
-            (err, result) => (err ? reject(err) : resolve(result))
-          );
-          stream.end(req.file.buffer);
-        });
-        imageUrl = uploaded.secure_url;
-      }
-      const item = await prisma.item.create({
-        data: {
-          name: String(name),
-          description: description ? String(description) : null,
-          price: isPriceToday ? null : toInt(price, 0),
-          priceToday: isPriceToday,
-          unit: unit ? String(unit) : null,
-          imageUrl,
-          visible: visible !== "false" && visible !== false,
-          soldOut: soldOut === "true" || soldOut === true,
-          sortOrder: toInt(sortOrder, 0),
-          categoryId: String(categoryId),
-        },
-      });
-      res.json({ item });
-    } catch {
-      res.status(500).json({ error: "Server error" });
-    }
-  }
+  imageUpload,
+  wrap(async (req, res) => {
+    const { data, error } = validateItemInput(req.body || {}, false);
+    if (error) return res.status(400).json({ error });
+    const category = await prisma.category.findUnique({ where: { id: data.categoryId } });
+    if (!category) return res.status(400).json({ error: "التصنيف غير موجود" });
+    if (req.file) data.imageUrl = await uploadImage(req.file);
+    const item = await prisma.item.create({ data });
+    res.json({ item });
+  })
 );
 
 router.put(
   "/admin/items/:id",
   adminRequired,
-  upload.single("image"),
-  async (req, res) => {
-    try {
-      const { name, description, price, unit, categoryId, priceToday, visible, soldOut, sortOrder } = req.body || {};
-      const data = {};
-      if (name !== undefined) data.name = String(name);
-      if (description !== undefined) data.description = description ? String(description) : null;
-      if (unit !== undefined) data.unit = unit ? String(unit) : null;
-      if (categoryId !== undefined) data.categoryId = String(categoryId);
-      if (visible !== undefined) data.visible = visible !== "false" && visible !== false;
-      if (soldOut !== undefined) data.soldOut = soldOut === "true" || soldOut === true;
-      if (sortOrder !== undefined) data.sortOrder = toInt(sortOrder, 0);
-      if (priceToday !== undefined) {
-        const isPriceToday = priceToday === "true" || priceToday === true;
-        data.priceToday = isPriceToday;
-        data.price = isPriceToday ? null : toInt(price, 0);
-      } else if (price !== undefined) {
-        data.price = toInt(price, 0);
-      }
-      if (req.file) {
-        const uploaded = await new Promise((resolve, reject) => {
-          const stream = cloudinary.uploader.upload_stream(
-            { folder: "morikaa/items", resource_type: "image" },
-            (err, result) => (err ? reject(err) : resolve(result))
-          );
-          stream.end(req.file.buffer);
-        });
-        data.imageUrl = uploaded.secure_url;
-      }
-      const item = await prisma.item.update({
-        where: { id: req.params.id },
-        data,
-      });
-      res.json({ item });
-    } catch {
-      res.status(500).json({ error: "Server error" });
+  imageUpload,
+  wrap(async (req, res) => {
+    const existing = await prisma.item.findUnique({ where: { id: req.params.id } });
+    if (!existing) return res.status(404).json({ error: "الصنف غير موجود" });
+    const { data, error } = validateItemInput(req.body || {}, true);
+    if (error) return res.status(400).json({ error });
+    if (data.categoryId) {
+      const category = await prisma.category.findUnique({ where: { id: data.categoryId } });
+      if (!category) return res.status(400).json({ error: "التصنيف غير موجود" });
     }
-  }
+    if (req.file) data.imageUrl = await uploadImage(req.file);
+    if (toBool(req.body?.removeImage)) data.imageUrl = null;
+    const item = await prisma.item.update({ where: { id: req.params.id }, data });
+    res.json({ item });
+  })
 );
 
-router.delete("/admin/items/:id", adminRequired, async (req, res) => {
-  try {
+router.delete(
+  "/admin/items/:id",
+  adminRequired,
+  wrap(async (req, res) => {
     await prisma.item.delete({ where: { id: req.params.id } });
     res.json({ ok: true });
-  } catch {
-    res.status(500).json({ error: "Server error" });
+  })
+);
+
+router.get(
+  "/admin/offers",
+  adminRequired,
+  wrap(async (req, res) => {
+    const offers = await prisma.offer.findMany({ orderBy: { createdAt: "desc" } });
+    res.json({ offers });
+  })
+);
+
+function validateOfferInput(body, isUpdate) {
+  const data = {};
+  if (body.title !== undefined || !isUpdate) {
+    const title = String(body.title || "").trim();
+    if (!title) return { error: "عنوان العرض مطلوب" };
+    data.title = title;
+    data.bannerText = String(body.bannerText || title).trim().slice(0, 120) || title;
+  } else if (body.bannerText !== undefined) {
+    data.bannerText = String(body.bannerText).trim().slice(0, 120);
   }
-});
-
-router.get("/admin/offers", adminRequired, async (req, res) => {
-  const offers = await prisma.offer.findMany({
-    orderBy: { createdAt: "desc" },
-  });
-  res.json({ offers });
-});
-
-router.post("/admin/offers", adminRequired, async (req, res) => {
-  try {
-    const { title, bannerText, type, targetType, targetId, value, startsAt, endsAt, active } = req.body || {};
-    if (!title || !type || !targetType || value === undefined) {
-      return res.status(400).json({ error: "Missing fields" });
+  if (body.type !== undefined || !isUpdate) {
+    const type = String(body.type || "");
+    if (!["percent", "fixed"].includes(type)) return { error: "نوع الخصم غير صحيح" };
+    data.type = type;
+  }
+  if (body.targetType !== undefined || !isUpdate) {
+    const targetType = String(body.targetType || "");
+    if (!["order", "category", "item"].includes(targetType)) {
+      return { error: "هدف العرض غير صحيح" };
     }
-    const offer = await prisma.offer.create({
-      data: {
-        title: String(title),
-        bannerText: String(bannerText || title),
-        type: String(type),
-        targetType: String(targetType),
-        targetId: targetId ? String(targetId) : null,
-        value: toInt(value, 0),
-        startsAt: new Date(startsAt),
-        endsAt: new Date(endsAt),
-        active: active !== false,
-      },
-    });
-    res.json({ offer });
-  } catch {
-    res.status(500).json({ error: "Server error" });
+    data.targetType = targetType;
   }
-});
-
-router.put("/admin/offers/:id", adminRequired, async (req, res) => {
-  try {
-    const { title, bannerText, type, targetType, targetId, value, startsAt, endsAt, active } = req.body || {};
-    const data = {};
-    if (title !== undefined) data.title = String(title);
-    if (bannerText !== undefined) data.bannerText = String(bannerText);
-    if (type !== undefined) data.type = String(type);
-    if (targetType !== undefined) data.targetType = String(targetType);
-    if (targetId !== undefined) data.targetId = targetId ? String(targetId) : null;
-    if (value !== undefined) data.value = toInt(value, 0);
-    if (startsAt !== undefined) data.startsAt = new Date(startsAt);
-    if (endsAt !== undefined) data.endsAt = new Date(endsAt);
-    if (active !== undefined) data.active = !!active;
-    const offer = await prisma.offer.update({
-      where: { id: req.params.id },
-      data,
-    });
-    res.json({ offer });
-  } catch {
-    res.status(500).json({ error: "Server error" });
+  if (body.targetId !== undefined || !isUpdate) {
+    data.targetId = body.targetId ? String(body.targetId) : null;
   }
-});
+  if (body.value !== undefined || !isUpdate) {
+    const value = toInt(body.value, -1);
+    if (value <= 0) return { error: "قيمة العرض لازم تكون أكبر من صفر" };
+    if ((data.type || body.type) === "percent" && value > 100) {
+      return { error: "النسبة لازم تكون 100 أو أقل" };
+    }
+    data.value = value;
+  }
+  if (body.startsAt !== undefined || !isUpdate) {
+    const startsAt = body.startsAt ? new Date(body.startsAt) : null;
+    if (!startsAt || Number.isNaN(startsAt.getTime())) {
+      return { error: "تاريخ بداية العرض غير صحيح" };
+    }
+    data.startsAt = startsAt;
+  }
+  if (body.endsAt !== undefined || !isUpdate) {
+    const endsAt = body.endsAt ? new Date(body.endsAt) : null;
+    if (!endsAt || Number.isNaN(endsAt.getTime())) {
+      return { error: "تاريخ نهاية العرض غير صحيح" };
+    }
+    data.endsAt = endsAt;
+  }
+  if (body.active !== undefined || !isUpdate) {
+    data.active = body.active === undefined ? true : toBool(body.active);
+  }
+  return { data };
+}
 
-router.delete("/admin/offers/:id", adminRequired, async (req, res) => {
-  try {
+async function checkOfferTarget(data) {
+  if (data.targetType === "category") {
+    if (!data.targetId) return "اختار التصنيف";
+    const category = await prisma.category.findUnique({ where: { id: data.targetId } });
+    if (!category) return "التصنيف غير موجود";
+  }
+  if (data.targetType === "item") {
+    if (!data.targetId) return "اختار الصنف";
+    const item = await prisma.item.findUnique({ where: { id: data.targetId } });
+    if (!item) return "الصنف غير موجود";
+  }
+  return null;
+}
+
+router.post(
+  "/admin/offers",
+  adminRequired,
+  wrap(async (req, res) => {
+    const { data, error } = validateOfferInput(req.body || {}, false);
+    if (error) return res.status(400).json({ error });
+    const targetError = await checkOfferTarget(data);
+    if (targetError) return res.status(400).json({ error: targetError });
+    if (data.startsAt >= data.endsAt) {
+      return res.status(400).json({ error: "تاريخ النهاية لازم يكون بعد البداية" });
+    }
+    const offer = await prisma.offer.create({ data });
+    res.json({ offer });
+  })
+);
+
+router.put(
+  "/admin/offers/:id",
+  adminRequired,
+  wrap(async (req, res) => {
+    const existing = await prisma.offer.findUnique({ where: { id: req.params.id } });
+    if (!existing) return res.status(404).json({ error: "العرض غير موجود" });
+    const { data, error } = validateOfferInput(req.body || {}, true);
+    if (error) return res.status(400).json({ error });
+    const merged = { ...existing, ...data };
+    const targetError = await checkOfferTarget(merged);
+    if (targetError) return res.status(400).json({ error: targetError });
+    if (merged.startsAt >= merged.endsAt) {
+      return res.status(400).json({ error: "تاريخ النهاية لازم يكون بعد البداية" });
+    }
+    const offer = await prisma.offer.update({ where: { id: req.params.id }, data });
+    res.json({ offer });
+  })
+);
+
+router.delete(
+  "/admin/offers/:id",
+  adminRequired,
+  wrap(async (req, res) => {
     await prisma.offer.delete({ where: { id: req.params.id } });
     res.json({ ok: true });
-  } catch {
-    res.status(500).json({ error: "Server error" });
-  }
-});
+  })
+);
 
-router.get("/admin/coupons", adminRequired, async (req, res) => {
-  const coupons = await prisma.coupon.findMany({
-    orderBy: { createdAt: "desc" },
-  });
-  res.json({ coupons });
-});
+router.get(
+  "/admin/coupons",
+  adminRequired,
+  wrap(async (req, res) => {
+    const coupons = await prisma.coupon.findMany({ orderBy: { createdAt: "desc" } });
+    res.json({ coupons });
+  })
+);
 
-router.post("/admin/coupons", adminRequired, async (req, res) => {
-  try {
+router.post(
+  "/admin/coupons",
+  adminRequired,
+  wrap(async (req, res) => {
     const { code, type, value, minOrder, maxUses, expiresAt, active } = req.body || {};
-    if (!code || !type || value === undefined) {
-      return res.status(400).json({ error: "Missing fields" });
+    const cleanCode = String(code || "").trim().toUpperCase();
+    if (!/^[A-Z0-9_-]{2,24}$/.test(cleanCode)) {
+      return res.status(400).json({ error: "الكود لازم حروف إنجليزي وأرقام، من 2 لـ 24" });
+    }
+    if (!["percent", "fixed"].includes(String(type))) {
+      return res.status(400).json({ error: "نوع الخصم غير صحيح" });
+    }
+    const amount = toInt(value, -1);
+    if (amount <= 0) return res.status(400).json({ error: "قيمة الخصم لازم أكبر من صفر" });
+    if (type === "percent" && amount > 100) {
+      return res.status(400).json({ error: "النسبة لازم تكون 100 أو أقل" });
+    }
+    const expires = expiresAt ? new Date(expiresAt) : null;
+    if (expiresAt && (!expires || Number.isNaN(expires.getTime()))) {
+      return res.status(400).json({ error: "تاريخ الانتهاء غير صحيح" });
     }
     const coupon = await prisma.coupon.create({
       data: {
-        code: String(code).toUpperCase(),
+        code: cleanCode,
         type: String(type),
-        value: toInt(value, 0),
-        minOrder: toInt(minOrder, 0),
-        maxUses: maxUses ? toInt(maxUses, null) : null,
-        expiresAt: expiresAt ? new Date(expiresAt) : null,
-        active: active !== false,
+        value: amount,
+        minOrder: Math.max(0, toInt(minOrder, 0)),
+        maxUses: maxUses ? Math.max(1, toInt(maxUses, 1)) : null,
+        expiresAt: expires,
+        active: active === undefined ? true : toBool(active),
       },
     });
     res.json({ coupon });
-  } catch (e) {
-    if (e.code === "P2002") return res.status(409).json({ error: "Code exists" });
-    res.status(500).json({ error: "Server error" });
-  }
-});
+  })
+);
 
-router.put("/admin/coupons/:id", adminRequired, async (req, res) => {
-  try {
+router.put(
+  "/admin/coupons/:id",
+  adminRequired,
+  wrap(async (req, res) => {
     const { type, value, minOrder, maxUses, expiresAt, active } = req.body || {};
+    const existing = await prisma.coupon.findUnique({ where: { id: req.params.id } });
+    if (!existing) return res.status(404).json({ error: "الكوبون غير موجود" });
     const data = {};
-    if (type !== undefined) data.type = String(type);
-    if (value !== undefined) data.value = toInt(value, 0);
-    if (minOrder !== undefined) data.minOrder = toInt(minOrder, 0);
-    if (maxUses !== undefined) data.maxUses = maxUses ? toInt(maxUses, null) : null;
-    if (expiresAt !== undefined) data.expiresAt = expiresAt ? new Date(expiresAt) : null;
-    if (active !== undefined) data.active = !!active;
-    const coupon = await prisma.coupon.update({
-      where: { id: req.params.id },
-      data,
-    });
+    if (type !== undefined) {
+      if (!["percent", "fixed"].includes(String(type))) {
+        return res.status(400).json({ error: "نوع الخصم غير صحيح" });
+      }
+      data.type = String(type);
+    }
+    if (value !== undefined) {
+      const amount = toInt(value, -1);
+      if (amount <= 0) return res.status(400).json({ error: "قيمة الخصم لازم أكبر من صفر" });
+      const effectiveType = data.type || existing.type;
+      if (effectiveType === "percent" && amount > 100) {
+        return res.status(400).json({ error: "النسبة لازم تكون 100 أو أقل" });
+      }
+      data.value = amount;
+    }
+    if (minOrder !== undefined) data.minOrder = Math.max(0, toInt(minOrder, 0));
+    if (maxUses !== undefined) data.maxUses = maxUses ? Math.max(1, toInt(maxUses, 1)) : null;
+    if (expiresAt !== undefined) {
+      const expires = expiresAt ? new Date(expiresAt) : null;
+      if (expiresAt && (!expires || Number.isNaN(expires.getTime()))) {
+        return res.status(400).json({ error: "تاريخ الانتهاء غير صحيح" });
+      }
+      data.expiresAt = expires;
+    }
+    if (active !== undefined) data.active = toBool(active);
+    const coupon = await prisma.coupon.update({ where: { id: req.params.id }, data });
     res.json({ coupon });
-  } catch {
-    res.status(500).json({ error: "Server error" });
-  }
-});
+  })
+);
 
-router.delete("/admin/coupons/:id", adminRequired, async (req, res) => {
-  try {
+router.delete(
+  "/admin/coupons/:id",
+  adminRequired,
+  wrap(async (req, res) => {
     await prisma.coupon.delete({ where: { id: req.params.id } });
     res.json({ ok: true });
-  } catch {
-    res.status(500).json({ error: "Server error" });
-  }
-});
+  })
+);
 
-router.get("/admin/settings", adminRequired, async (req, res) => {
-  let settings = await prisma.settings.findUnique({ where: { id: "singleton" } });
-  if (!settings) {
-    settings = await prisma.settings.create({ data: { id: "singleton" } });
-  }
-  res.json({ settings });
-});
+router.get(
+  "/admin/settings",
+  adminRequired,
+  wrap(async (req, res) => {
+    let settings = await prisma.settings.findUnique({ where: { id: "singleton" } });
+    if (!settings) settings = await prisma.settings.create({ data: { id: "singleton" } });
+    res.json({ settings });
+  })
+);
 
-router.put("/admin/settings", ownerRequired, async (req, res) => {
-  try {
-    const { whatsappNumber, minOrder, deliveryFee, deliveryMode, deliveryAreas, pickupEnabled, deliveryEnabled, pauseOrders, hours } = req.body || {};
+function validateAreas(value) {
+  let parsed = value;
+  if (typeof value === "string") {
+    try {
+      parsed = JSON.parse(value);
+    } catch {
+      return { error: "صيغة مناطق التوصيل غير صحيحة" };
+    }
+  }
+  if (parsed === null) return { areas: null };
+  if (!Array.isArray(parsed)) return { error: "صيغة مناطق التوصيل غير صحيحة" };
+  if (parsed.length > 60) return { error: "عدد المناطق كبير أوي" };
+  const areas = [];
+  for (const entry of parsed) {
+    const name = String(entry?.name || "").trim();
+    const fee = toInt(entry?.fee, -1);
+    if (!name) return { error: "كل منطقة لازم يكون لها اسم" };
+    if (name.length > 60) return { error: "اسم المنطقة طويل أوي" };
+    if (fee < 0) return { error: "رسوم التوصيل لازم تكون صفر أو أكثر" };
+    areas.push({ name, fee });
+  }
+  return { areas };
+}
+
+router.put(
+  "/admin/settings",
+  ownerRequired,
+  wrap(async (req, res) => {
+    const {
+      whatsappNumber,
+      minOrder,
+      deliveryFee,
+      deliveryMode,
+      deliveryAreas,
+      pickupEnabled,
+      deliveryEnabled,
+      pauseOrders,
+      hours,
+    } = req.body || {};
     const data = {};
-    if (whatsappNumber !== undefined) data.whatsappNumber = String(whatsappNumber);
-    if (minOrder !== undefined) data.minOrder = toInt(minOrder, 0);
-    if (deliveryFee !== undefined) data.deliveryFee = toInt(deliveryFee, 0);
-    if (deliveryMode !== undefined) data.deliveryMode = String(deliveryMode);
-    if (deliveryAreas !== undefined) data.deliveryAreas = deliveryAreas ? JSON.stringify(deliveryAreas) : null;
-    if (pickupEnabled !== undefined) data.pickupEnabled = !!pickupEnabled;
-    if (deliveryEnabled !== undefined) data.deliveryEnabled = !!deliveryEnabled;
-    if (pauseOrders !== undefined) data.pauseOrders = !!pauseOrders;
+    if (whatsappNumber !== undefined) {
+      const digits = String(whatsappNumber).replace(/\D/g, "");
+      if (digits.length < 8 || digits.length > 15) {
+        return res.status(400).json({ error: "رقم الواتساب غير صحيح" });
+      }
+      data.whatsappNumber = digits;
+    }
+    if (minOrder !== undefined) data.minOrder = Math.max(0, toInt(minOrder, 0));
+    if (deliveryFee !== undefined) data.deliveryFee = Math.max(0, toInt(deliveryFee, 0));
+    if (deliveryMode !== undefined) {
+      const mode = String(deliveryMode);
+      if (!["fixed", "area"].includes(mode)) {
+        return res.status(400).json({ error: "طريقة حساب التوصيل غير صحيحة" });
+      }
+      data.deliveryMode = mode;
+    }
+    if (deliveryAreas !== undefined) {
+      const { areas, error } = validateAreas(deliveryAreas);
+      if (error) return res.status(400).json({ error });
+      data.deliveryAreas = areas && areas.length > 0 ? JSON.stringify(areas) : null;
+    }
+    if (pickupEnabled !== undefined) data.pickupEnabled = toBool(pickupEnabled);
+    if (deliveryEnabled !== undefined) data.deliveryEnabled = toBool(deliveryEnabled);
+    if (pauseOrders !== undefined) data.pauseOrders = toBool(pauseOrders);
     if (hours !== undefined) data.hours = hours ? JSON.stringify(hours) : null;
+
+    const effectiveMode = data.deliveryMode || "fixed";
+    if (effectiveMode === "area") {
+      const stored =
+        data.deliveryAreas !== undefined
+          ? data.deliveryAreas
+          : (await prisma.settings.findUnique({ where: { id: "singleton" } }))?.deliveryAreas;
+      let list = [];
+      if (stored) {
+        try {
+          list = JSON.parse(stored);
+        } catch {
+          list = [];
+        }
+      }
+      if (!Array.isArray(list) || list.length === 0) {
+        return res.status(400).json({ error: "أضف منطقة توصيل واحدة على الأقل قبل الحفظ" });
+      }
+    }
+
     let settings = await prisma.settings.findUnique({ where: { id: "singleton" } });
     if (!settings) {
       settings = await prisma.settings.create({ data: { id: "singleton", ...data } });
@@ -355,39 +607,7 @@ router.put("/admin/settings", ownerRequired, async (req, res) => {
       settings = await prisma.settings.update({ where: { id: "singleton" }, data });
     }
     res.json({ settings });
-  } catch {
-    res.status(500).json({ error: "Server error" });
-  }
-});
-
-router.get("/admin/report", adminRequired, async (req, res) => {
-  try {
-    const start = new Date();
-    start.setHours(0, 0, 0, 0);
-    const ordersToday = await prisma.order.findMany({
-      where: { createdAt: { gte: start } },
-      include: { items: true },
-    });
-    const revenueToday = ordersToday.reduce((s, o) => s + o.total, 0);
-    const ordersCount = ordersToday.length;
-    const itemCounts = {};
-    for (const o of ordersToday) {
-      for (const it of o.items) {
-        itemCounts[it.name] = (itemCounts[it.name] || 0) + it.quantity;
-      }
-    }
-    const top5 = Object.entries(itemCounts)
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 5)
-      .map(([name, qty]) => ({ name, qty }));
-    const couponsUsed = await prisma.couponRedemption.findMany({
-      where: { createdAt: { gte: start } },
-      include: { coupon: true },
-    });
-    res.json({ ordersToday: ordersCount, revenueToday, top5, couponsUsed });
-  } catch {
-    res.status(500).json({ error: "Server error" });
-  }
-});
+  })
+);
 
 module.exports = { router };

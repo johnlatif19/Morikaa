@@ -4,15 +4,23 @@ const jwt = require("jsonwebtoken");
 const validator = require("validator");
 const prisma = require("./db");
 const { authLimiter } = require("./security");
+const { config } = require("./env");
+const { wrap } = require("./http");
+const { normalizePhone } = require("./phone");
 
 const router = express.Router();
 
-const JWT_SECRET = process.env.JWT_SECRET || "dev-secret-change-me";
-const JWT_EXPIRES = process.env.JWT_EXPIRES || "7d";
+const JWT_SECRET = config.jwtSecret;
+const JWT_EXPIRES = config.jwtExpires;
 
 function signToken(user) {
   return jwt.sign(
-    { sub: user.id, role: user.role, email: user.email },
+    {
+      sub: user.id,
+      role: user.role,
+      email: user.email,
+      tv: Number(user.tokenVersion || 0),
+    },
     JWT_SECRET,
     { expiresIn: JWT_EXPIRES }
   );
@@ -40,170 +48,182 @@ function verifyToken(token) {
   }
 }
 
-function authRequired(req, res, next) {
+async function readSession(req) {
   const token = req.cookies?.auth_token;
-  if (!token) return res.status(401).json({ error: "Unauthorized" });
+  if (!token) return null;
   const payload = verifyToken(token);
-  if (!payload) return res.status(401).json({ error: "Unauthorized" });
-  req.user = payload;
-  next();
+  if (!payload || !payload.sub) return null;
+  const user = await prisma.user.findUnique({
+    where: { id: payload.sub },
+    select: { id: true, email: true, name: true, role: true, tokenVersion: true },
+  });
+  if (!user) return null;
+  if (Number(payload.tv || 0) !== Number(user.tokenVersion || 0)) return null;
+  return { payload, user };
 }
 
-function adminRequired(req, res, next) {
-  const token = req.cookies?.auth_token;
-  if (!token) return res.status(401).json({ error: "Unauthorized" });
-  const payload = verifyToken(token);
-  if (!payload) return res.status(401).json({ error: "Unauthorized" });
-  if (payload.role !== "owner" && payload.role !== "editor") {
-    return res.status(403).json({ error: "Forbidden" });
-  }
-  req.user = payload;
-  next();
+function roleGuard(roles, forbiddenMessage) {
+  return wrap(async (req, res, next) => {
+    const session = await readSession(req);
+    if (!session) return res.status(401).json({ error: "لازم تسجل دخول الأول" });
+    if (!roles.includes(session.user.role)) {
+      return res.status(403).json({ error: forbiddenMessage });
+    }
+    req.user = {
+      sub: session.user.id,
+      role: session.user.role,
+      email: session.user.email,
+      name: session.user.name,
+    };
+    req.sessionUser = session.user;
+    return next();
+  });
 }
 
-function ownerRequired(req, res, next) {
-  const token = req.cookies?.auth_token;
-  if (!token) return res.status(401).json({ error: "Unauthorized" });
-  const payload = verifyToken(token);
-  if (!payload) return res.status(401).json({ error: "Unauthorized" });
-  if (payload.role !== "owner") {
-    return res.status(403).json({ error: "Forbidden" });
-  }
-  req.user = payload;
-  next();
-}
+const authRequired = roleGuard(["owner", "editor", "customer"], "مالكش صلاحية");
 
-router.post("/register", authLimiter, async (req, res) => {
-  try {
+const adminRequired = roleGuard(["owner", "editor"], "مالكش صلاحية");
+
+const ownerRequired = roleGuard(["owner"], "التعديل ده للمالك بس");
+
+router.post(
+  "/register",
+  authLimiter,
+  wrap(async (req, res) => {
     const { email, password, name, phone } = req.body || {};
     if (!email || !password || !name) {
-      return res.status(400).json({ error: "Missing fields" });
+      return res.status(400).json({ error: "لازم تدخل الاسم والبريد وكلمة المرور" });
     }
     if (!validator.isEmail(String(email))) {
-      return res.status(400).json({ error: "Invalid email" });
+      return res.status(400).json({ error: "البريد الإلكتروني غير صحيح" });
     }
     if (String(password).length < 6) {
-      return res.status(400).json({ error: "Password too short" });
+      return res.status(400).json({ error: "كلمة المرور لازم 6 حروف على الأقل" });
+    }
+    let normalizedPhone = null;
+    if (phone) {
+      normalizedPhone = normalizePhone(phone);
+      if (!normalizedPhone) {
+        return res.status(400).json({ error: "رقم الهاتف غير صحيح" });
+      }
     }
     const exists = await prisma.user.findUnique({
       where: { email: String(email).toLowerCase() },
     });
-    if (exists) return res.status(409).json({ error: "Email exists" });
+    if (exists) return res.status(409).json({ error: "البريد ده مسجل بالفعل" });
     const hash = await bcrypt.hash(String(password), 10);
     const user = await prisma.user.create({
       data: {
         email: String(email).toLowerCase(),
         password: hash,
         name: String(name),
-        phone: phone ? String(phone) : null,
+        phone: normalizedPhone,
         role: "customer",
       },
     });
-    const token = signToken(user);
-    setAuthCookie(res, token);
-    return res.json({
+    setAuthCookie(res, signToken(user));
+    res.json({
       user: { id: user.id, email: user.email, name: user.name, role: user.role },
     });
-  } catch {
-    return res.status(500).json({ error: "Server error" });
-  }
-});
+  })
+);
 
-router.post("/login", authLimiter, async (req, res) => {
-  try {
+router.post(
+  "/login",
+  authLimiter,
+  wrap(async (req, res) => {
     const { email, password } = req.body || {};
     if (!email || !password) {
-      return res.status(400).json({ error: "Missing fields" });
+      return res.status(400).json({ error: "لازم تدخل البريد وكلمة المرور" });
     }
     const user = await prisma.user.findUnique({
       where: { email: String(email).toLowerCase() },
     });
-    if (!user) return res.status(401).json({ error: "Invalid credentials" });
+    if (!user) return res.status(401).json({ error: "البريد أو كلمة المرور غلط" });
     const ok = await bcrypt.compare(String(password), user.password);
-    if (!ok) return res.status(401).json({ error: "Invalid credentials" });
-    const token = signToken(user);
-    setAuthCookie(res, token);
-    return res.json({
+    if (!ok) return res.status(401).json({ error: "البريد أو كلمة المرور غلط" });
+    setAuthCookie(res, signToken(user));
+    res.json({
       user: { id: user.id, email: user.email, name: user.name, role: user.role },
     });
-  } catch {
-    return res.status(500).json({ error: "Server error" });
-  }
-});
+  })
+);
 
-router.post("/admin/login", authLimiter, async (req, res) => {
-  try {
+router.post(
+  "/admin/login",
+  authLimiter,
+  wrap(async (req, res) => {
     const { email, password } = req.body || {};
     if (!email || !password) {
-      return res.status(400).json({ error: "Missing fields" });
+      return res.status(400).json({ error: "لازم تدخل البريد وكلمة المرور" });
     }
     const user = await prisma.user.findUnique({
       where: { email: String(email).toLowerCase() },
     });
     if (!user || (user.role !== "owner" && user.role !== "editor")) {
-      return res.status(401).json({ error: "Invalid credentials" });
+      return res.status(401).json({ error: "البريد أو كلمة المرور غلط" });
     }
     const ok = await bcrypt.compare(String(password), user.password);
-    if (!ok) return res.status(401).json({ error: "Invalid credentials" });
-    const token = signToken(user);
-    setAuthCookie(res, token);
-    return res.json({
+    if (!ok) return res.status(401).json({ error: "البريد أو كلمة المرور غلط" });
+    setAuthCookie(res, signToken(user));
+    res.json({
       user: { id: user.id, email: user.email, name: user.name, role: user.role },
     });
-  } catch {
-    return res.status(500).json({ error: "Server error" });
-  }
-});
+  })
+);
+
+router.post(
+  "/password",
+  authRequired,
+  authLimiter,
+  wrap(async (req, res) => {
+    const { currentPassword, newPassword } = req.body || {};
+    if (!currentPassword || !newPassword) {
+      return res.status(400).json({ error: "لازم تكتب كلمة المرور الحالية والجديدة" });
+    }
+    if (String(newPassword).length < 8) {
+      return res.status(400).json({ error: "كلمة المرور الجديدة لازم 8 حروف على الأقل" });
+    }
+    const user = await prisma.user.findUnique({ where: { id: req.user.sub } });
+    if (!user) return res.status(404).json({ error: "المستخدم غير موجود" });
+    const ok = await bcrypt.compare(String(currentPassword), user.password);
+    if (!ok) return res.status(401).json({ error: "كلمة المرور الحالية غلط" });
+    const updated = await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        password: await bcrypt.hash(String(newPassword), 10),
+        tokenVersion: { increment: 1 },
+      },
+    });
+    setAuthCookie(res, signToken(updated));
+    res.json({ ok: true });
+  })
+);
 
 router.post("/logout", (req, res) => {
   clearAuthCookie(res);
   res.json({ ok: true });
 });
 
-router.get("/me", authRequired, async (req, res) => {
-  const user = await prisma.user.findUnique({
-    where: { id: req.user.sub },
-    select: { id: true, email: true, name: true, phone: true, role: true },
-  });
-  if (!user) return res.status(404).json({ error: "Not found" });
-  res.json({ user });
-});
-
-router.post("/oauth-provision", authLimiter, async (req, res) => {
-  try {
-    const { email, name, provider } = req.body || {};
-    if (!email) return res.status(400).json({ error: "Missing email" });
-    let user = await prisma.user.findUnique({
-      where: { email: String(email).toLowerCase() },
+router.get(
+  "/me",
+  authRequired,
+  wrap(async (req, res) => {
+    const user = await prisma.user.findUnique({
+      where: { id: req.user.sub },
+      select: { id: true, email: true, name: true, phone: true, role: true },
     });
-    if (!user) {
-      user = await prisma.user.create({
-        data: {
-          email: String(email).toLowerCase(),
-          password: await bcrypt.hash(
-            `${provider}-${Date.now()}-${Math.random()}`,
-            10
-          ),
-          name: String(name || email.split("@")[0]),
-          role: "customer",
-        },
-      });
-    }
-    const token = signToken(user);
-    setAuthCookie(res, token);
-    res.json({
-      user: { id: user.id, email: user.email, name: user.name, role: user.role },
-    });
-  } catch {
-    res.status(500).json({ error: "Server error" });
-  }
-});
+    if (!user) return res.status(404).json({ error: "المستخدم غير موجود" });
+    res.json({ user });
+  })
+);
 
 module.exports = {
   router,
   authRequired,
   adminRequired,
   ownerRequired,
+  readSession,
   signToken,
   setAuthCookie,
   clearAuthCookie,

@@ -68,7 +68,7 @@
             phone: document.getElementById("reg-phone").value,
           }),
         });
-        window.location.href = "/login";
+        window.location.href = "/";
       } catch (err) {
         msg.textContent = err.message;
       }
@@ -95,4 +95,147 @@
       }
     });
   }
+  function setupPasswordReset() {
+    const openLink = document.getElementById("reset-open");
+    const panel = document.getElementById("reset-panel");
+    if (!openLink || !panel || panel.dataset.resetReady) return;
+    panel.dataset.resetReady = "1";
+    const card = panel.closest(".auth-card");
+    const emailInput = document.getElementById("reset-email");
+    const codeInput = document.getElementById("reset-code");
+    const passwordInput = document.getElementById("reset-password");
+    const confirmInput = document.getElementById("reset-password-confirm");
+    const sendButton = document.getElementById("reset-send");
+    const confirmButton = document.getElementById("reset-confirm");
+    const stepTwo = document.getElementById("reset-step-two");
+    const message = document.getElementById("reset-message");
+    const backLink = document.getElementById("reset-back");
+    const loginEmail = document.getElementById("email") || document.getElementById("admin-email");
+    let ticker = null;
+
+    function showMessage(text, isError) {
+      message.textContent = text || "";
+      message.className = `message${isError ? "" : " success"}`;
+    }
+
+    function stopTicker() {
+      if (ticker) {
+        clearInterval(ticker);
+        ticker = null;
+      }
+    }
+
+    function startCooldown() {
+      let remaining = 60;
+      stopTicker();
+      sendButton.disabled = true;
+      sendButton.textContent = `ابعت تاني بعد ${remaining} ثانية`;
+      ticker = setInterval(() => {
+        remaining -= 1;
+        if (remaining <= 0) {
+          stopTicker();
+          sendButton.disabled = false;
+          sendButton.textContent = "ابعت الكود تاني";
+          return;
+        }
+        sendButton.textContent = `ابعت تاني بعد ${remaining} ثانية`;
+      }, 1000);
+    }
+
+    function openPanel() {
+      if (card) card.classList.add("reset-mode");
+      panel.classList.remove("hidden");
+      showMessage("");
+      if (loginEmail && !emailInput.value) emailInput.value = loginEmail.value.trim();
+      emailInput.focus();
+    }
+
+    function closePanel() {
+      if (card) card.classList.remove("reset-mode");
+      panel.classList.add("hidden");
+      showMessage("");
+      stopTicker();
+      sendButton.disabled = false;
+      sendButton.textContent = "ابعت الكود";
+      stepTwo.classList.add("hidden");
+    }
+
+    openLink.addEventListener("click", (event) => {
+      event.preventDefault();
+      openPanel();
+    });
+
+    if (backLink) {
+      backLink.addEventListener("click", (event) => {
+        event.preventDefault();
+        closePanel();
+      });
+    }
+
+    sendButton.addEventListener("click", async () => {
+      const email = emailInput.value.trim();
+      if (!email) {
+        showMessage("اكتب بريدك الإلكتروني", true);
+        return;
+      }
+      showMessage("");
+      sendButton.disabled = true;
+      try {
+        const data = await api("/api/auth/reset/request", {
+          method: "POST",
+          body: JSON.stringify({ email }),
+        });
+        showMessage(data.message || "لو البريد ده مسجل عندنا، هيوصلك كود على الإيميل.");
+        stepTwo.classList.remove("hidden");
+        codeInput.focus();
+        startCooldown();
+      } catch (err) {
+        showMessage(err.message, true);
+        sendButton.disabled = false;
+      }
+    });
+
+    confirmButton.addEventListener("click", async () => {
+      const email = emailInput.value.trim();
+      const code = codeInput.value.replace(/\D/g, "");
+      const password = passwordInput.value;
+      if (!/^[0-9]{6}$/.test(code)) {
+        showMessage("اكتب الكود ٦ أرقام زي ما وصلك في الإيميل", true);
+        return;
+      }
+      if (password.length < 8) {
+        showMessage("كلمة المرور الجديدة لازم ٨ حروف على الأقل", true);
+        return;
+      }
+      if (password !== confirmInput.value) {
+        showMessage("كلمتين المرور مش زي بعض", true);
+        return;
+      }
+      showMessage("");
+      confirmButton.disabled = true;
+      try {
+        const data = await api("/api/auth/reset/confirm", {
+          method: "POST",
+          body: JSON.stringify({ email, code, password }),
+        });
+        showMessage(data.message || "تم تغيير كلمة المرور");
+        codeInput.value = "";
+        passwordInput.value = "";
+        confirmInput.value = "";
+        stepTwo.classList.add("hidden");
+        stopTicker();
+        sendButton.disabled = false;
+        sendButton.textContent = "ابعت الكود";
+        if (loginEmail) loginEmail.value = email;
+        window.setTimeout(closePanel, 2500);
+      } catch (err) {
+        showMessage(err.message, true);
+      } finally {
+        confirmButton.disabled = false;
+      }
+    });
+  }
+
+  document.addEventListener("DOMContentLoaded", setupPasswordReset);
+  setupPasswordReset();
 })();

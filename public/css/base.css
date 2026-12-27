@@ -1,4 +1,4 @@
-﻿﻿:root {
+﻿:root {
   --maroon: #6B1F2A;
   --maroon-dark: #55161f;
   --cream: #FBF3E4;
@@ -16,7 +16,7 @@
 html { scroll-behavior: smooth; }
 
 body {
-  font-family: "Segoe UI", Tahoma, "Cairo", sans-serif;
+  font-family: "Cairo", "Segoe UI", Tahoma, sans-serif;
   background: var(--cream);
   color: var(--text);
   line-height: 1.6;

@@ -1,21 +1,34 @@
 const express = require("express");
 const cookieParser = require("cookie-parser");
 const path = require("path");
-const bcrypt = require("bcryptjs");
-const jwt = require("jsonwebtoken");
-const prisma = require("./db");
+const { config } = require("./env");
 const auth = require("./auth");
+const passwordReset = require("./password-reset");
 const menu = require("./menu");
 const orders = require("./orders");
+const { wrap } = require("./http");
 const {
   securityHeaders,
   corsConfig,
   apiLimiter,
   orderLimiter,
+  couponLimiter,
   csrfProtection,
   issueCsrfCookie,
   sanitizeMiddleware,
 } = require("./security");
+
+const PUBLIC_DIR = path.join(__dirname, "..", "public");
+
+const PAGES = {
+  "/": "index.html",
+  "/login": "login.html",
+  "/register": "register.html",
+  "/login-admin": "login-admin.html",
+  "/dashboard-admin": "dashboard-admin.html",
+  "/track": "track.html",
+  "/track/:code": "track.html",
+};
 
 function createApp() {
   const app = express();
@@ -26,46 +39,64 @@ function createApp() {
   app.use(corsConfig());
   app.use(express.json({ limit: "1mb" }));
   app.use(express.urlencoded({ extended: true, limit: "1mb" }));
-  app.use(cookieParser(process.env.COOKIE_SECRET || "cookie-secret"));
+  app.use(cookieParser(config.cookieSecret));
   app.use(sanitizeMiddleware);
   app.use(issueCsrfCookie);
   app.use("/api", apiLimiter);
   app.use("/api", csrfProtection);
+  app.use("/api/public/orders", orderLimiter);
+  app.use("/api/public/validate-coupon", couponLimiter);
 
+  app.use("/api/auth", passwordReset.router);
   app.use("/api/auth", auth.router);
   app.use("/api", menu.router);
-  app.use("/api", orderLimiter, orders.router);
+  app.use("/api", orders.router);
 
-  app.get("/api/auth/status", (req, res) => {
-    const token = req.cookies?.auth_token;
-    if (!token) return res.json({ loggedIn: false });
-    try {
-      jwt.verify(token, process.env.JWT_SECRET || "dev-secret-change-me");
-      res.json({ loggedIn: true });
-    } catch {
-      res.json({ loggedIn: false });
-    }
+  app.get(
+    "/api/auth/status",
+    wrap(async (req, res) => {
+      const session = await auth.readSession(req);
+      return res.json({
+        loggedIn: Boolean(session),
+        role: session ? session.user.role : null,
+      });
+    })
+  );
+
+  app.use("/api", (req, res) => {
+    res.status(404).json({ error: "المسار غير موجود" });
   });
 
-  app.get("/api/auth/oauth-config", (req, res) => {
-    res.json({
-      supabaseUrl: process.env.SUPABASE_URL || "",
-      supabaseAnonKey: process.env.SUPABASE_ANON_KEY || "",
-    });
-  });
+  for (const [route, file] of Object.entries(PAGES)) {
+    app.get(route, (req, res) => res.sendFile(path.join(PUBLIC_DIR, file)));
+  }
 
   app.use(
-    express.static(path.join(__dirname, "..", "public"), {
+    express.static(PUBLIC_DIR, {
       maxAge: process.env.NODE_ENV === "production" ? "1h" : 0,
       etag: true,
     })
   );
 
+  app.use((req, res) => {
+    res.status(404).type("text/plain").send("Not found");
+  });
+
   app.use((err, req, res, next) => {
     if (err && err.message === "Not allowed by CORS") {
-      return res.status(403).json({ error: "CORS blocked" });
+      return res.status(403).json({ error: "مصدر الطلب غير مسموح" });
     }
-    return res.status(500).json({ error: "Server error" });
+    if (err && err.type === "entity.parse.failed") {
+      return res.status(400).json({ error: "بيانات الطلب غير صحيحة" });
+    }
+    if (err && err.type === "entity.too.large") {
+      return res.status(413).json({ error: "حجم البيانات كبير أوي" });
+    }
+    console.error("[app]", err);
+    if (err && err.statusCode) {
+      return res.status(err.statusCode).json({ error: err.message });
+    }
+    return res.status(500).json({ error: "حصل خطأ غير متوقع، جرب تاني" });
   });
 
   return app;

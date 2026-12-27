@@ -7,7 +7,8 @@
     "build": "prisma generate",
     "postinstall": "prisma generate",
     "prisma:push": "prisma db push",
-    "prisma:seed": "node prisma/seed.js"
+    "prisma:seed": "node prisma/seed.js",
+    "owner:set": "node scripts/set-owner.js"
   },
   "dependencies": {
     "@prisma/client": "^5.22.0",
@@ -20,7 +21,8 @@
     "express-rate-limit": "^7.4.1",
     "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.2",
-    "multer": "^1.4.5-lts.1",
+    "multer": "^2.0.2",
+    "nodemailer": "^6.10.1",
     "validator": "^13.12.0"
   },
   "devDependencies": {

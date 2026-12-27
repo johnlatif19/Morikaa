@@ -1,9 +1,9 @@
-﻿window.MorikaaAPI = (function () {
+window.MorikaaAPI = (function () {
   let csrfToken = "";
 
   function getCookie(name) {
-    const m = document.cookie.match(new RegExp("(^| )" + name + "=([^;]+)"));
-    return m ? decodeURIComponent(m[2]) : "";
+    const match = document.cookie.match(new RegExp("(^| )" + name + "=([^;]+)"));
+    return match ? decodeURIComponent(match[2]) : "";
   }
 
   function ensureCsrf() {
@@ -12,10 +12,12 @@
 
   async function api(path, opts = {}) {
     ensureCsrf();
-    const headers = Object.assign(
-      { "Content-Type": "application/json" },
-      opts.headers || {}
-    );
+    const headers = Object.assign({}, opts.headers || {});
+    const body = opts.body;
+    const isFormData = typeof FormData !== "undefined" && body instanceof FormData;
+    if (body !== undefined && body !== null && !isFormData && !headers["Content-Type"]) {
+      headers["Content-Type"] = "application/json";
+    }
     if (opts.method && opts.method !== "GET") {
       headers["X-CSRF-Token"] = csrfToken;
     }
@@ -25,9 +27,13 @@
       headers,
     });
     let data = {};
-    try { data = await res.json(); } catch {}
+    try {
+      data = await res.json();
+    } catch {
+      data = {};
+    }
     if (!res.ok) {
-      const err = new Error(data.error || "Request failed");
+      const err = new Error(data.error || "حصل خطأ، جرب تاني");
       err.status = res.status;
       throw err;
     }
@@ -35,20 +41,21 @@
   }
 
   function el(tag, attrs = {}, children = []) {
-    const e = document.createElement(tag);
-    for (const [k, v] of Object.entries(attrs)) {
-      if (k === "class") e.className = v;
-      else if (k === "text") e.textContent = v;
-      else if (k === "html") e.innerHTML = v;
-      else if (k.startsWith("on") && typeof v === "function")
-        e.addEventListener(k.slice(2), v);
-      else e.setAttribute(k, v);
+    const node = document.createElement(tag);
+    for (const [key, value] of Object.entries(attrs)) {
+      if (value === null || value === undefined) continue;
+      if (key === "class") node.className = value;
+      else if (key === "text") node.textContent = value;
+      else if (key === "html") node.innerHTML = value;
+      else if (key.startsWith("on") && typeof value === "function")
+        node.addEventListener(key.slice(2).toLowerCase(), value);
+      else node.setAttribute(key, value);
     }
-    for (const c of [].concat(children)) {
-      if (c === null || c === undefined) continue;
-      e.appendChild(typeof c === "string" ? document.createTextNode(c) : c);
+    for (const child of [].concat(children)) {
+      if (child === null || child === undefined) continue;
+      node.appendChild(typeof child === "string" ? document.createTextNode(child) : child);
     }
-    return e;
+    return node;
   }
 
   return { api, el, getCookie, ensureCsrf };

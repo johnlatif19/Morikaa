@@ -8,14 +8,30 @@ datasource db {
 }
 
 model User {
-  id        String   @id @default(cuid())
-  email     String   @unique
-  password  String
-  name      String
-  phone     String?
-  role      String   @default("customer")
-  createdAt DateTime @default(now())
-  orders    Order[]
+  id             String          @id @default(cuid())
+  email          String          @unique
+  password       String
+  name           String
+  phone          String?
+  role           String          @default("customer")
+  tokenVersion   Int             @default(0)
+  createdAt      DateTime        @default(now())
+  orders         Order[]
+  passwordResets PasswordReset[]
+}
+
+model PasswordReset {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash  String
+  attempts  Int       @default(0)
+  ip        String?
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, createdAt])
 }
 
 model Category {

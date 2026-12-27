@@ -1,4 +1,4 @@
-﻿.auth-page {
+.auth-page {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -79,11 +79,11 @@
 }
 .password-field input {
   width: 100%;
-  padding-left: 40px;
+  padding-inline-start: 40px;
 }
 .toggle-password {
   position: absolute;
-  left: 8px;
+  inset-inline-start: 8px;
   background: none;
   border: none;
   cursor: pointer;
@@ -95,3 +95,31 @@
 .toggle-password:hover {
   color: var(--maroon);
 }
+.reset-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  text-align: right;
+}
+.reset-panel h2 { color: var(--maroon); font-size: 1.1rem; text-align: center; }
+.reset-hint { color: var(--muted); font-size: 0.85rem; text-align: center; }
+.reset-panel label { display: flex; flex-direction: column; gap: 4px; font-size: 0.9rem; }
+.reset-panel input {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-family: inherit;
+  width: 100%;
+}
+.reset-panel #reset-code {
+  letter-spacing: 8px;
+  text-align: center;
+  font-size: 1.15rem;
+  font-weight: 700;
+  direction: ltr;
+}
+.reset-panel .btn-block { margin-top: 4px; }
+.auth-card.reset-mode form { display: none; }
+.auth-card.reset-mode > .auth-link { display: none; }
+
+.btn:disabled { opacity: 0.6; cursor: not-allowed; }
