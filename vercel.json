@@ -1,14 +1,19 @@
 {
   "version": 2,
-  "rewrites": [
-    { "source": "/api/(.*)", "destination": "/api/index.js" },
-    { "source": "/track/(.*)", "destination": "/public/track.html" },
-    { "source": "/(.*)", "destination": "/public/$1" }
-  ],
   "functions": {
-    "api/index.js": {
+    "server.js": {
       "maxDuration": 10,
       "memory": 1024
     }
-  }
+  },
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": "/server.js" },
+    { "source": "/track/(.*)", "destination": "/public/track.html" },
+    { "source": "/login-admin", "destination": "/public/login-admin.html" },
+    { "source": "/login", "destination": "/public/login.html" },
+    { "source": "/register", "destination": "/public/register.html" },
+    { "source": "/dashboard-admin", "destination": "/public/dashboard-admin.html" },
+    { "source": "/track", "destination": "/public/track.html" },
+    { "source": "/(.*)", "destination": "/public/$1" }
+  ]
 }
