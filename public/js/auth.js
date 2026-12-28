@@ -56,7 +56,7 @@
         await api("/api/customer/login", {
           method: "POST",
           body: JSON.stringify({
-            phone: document.getElementById("phone").value,
+            email: document.getElementById("email").value.trim(),
             password: document.getElementById("password").value,
           }),
         });
