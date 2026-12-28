@@ -54,7 +54,15 @@ async function readCustomerSession(req) {
   if (!payload) return null;
   const user = await prisma.user.findUnique({
     where: { id: payload.sub },
-    select: { id: true, name: true, phone: true, role: true, tokenVersion: true },
+    select: {
+      id: true,
+      name: true,
+      phone: true,
+      email: true,
+      address: true,
+      role: true,
+      tokenVersion: true,
+    },
   });
   if (!user) return null;
   if (user.role !== CUSTOMER_ROLE) return null;
@@ -63,7 +71,13 @@ async function readCustomerSession(req) {
 }
 
 function publicCustomer(customer) {
-  return { id: customer.id, name: customer.name, phone: customer.phone };
+  return {
+    id: customer.id,
+    name: customer.name,
+    phone: customer.phone,
+    email: customer.email || null,
+    address: customer.address || null,
+  };
 }
 
 const customerRequired = wrap(async (req, res, next) => {

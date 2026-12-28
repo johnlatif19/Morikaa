@@ -6,6 +6,7 @@ const auth = require("./auth");
 const passwordReset = require("./password-reset");
 const menu = require("./menu");
 const orders = require("./orders");
+const report = require("./report");
 const customer = require("./customer");
 const { wrap } = require("./http");
 const {
@@ -52,6 +53,7 @@ function createApp() {
   app.use("/api/customer", customer.router);
   app.use("/api", menu.router);
   app.use("/api", orders.router);
+  app.use("/api", report.router);
 
   app.get(
     "/api/auth/status",

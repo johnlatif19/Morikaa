@@ -76,6 +76,11 @@
       msg.textContent = "";
       const password = document.getElementById("reg-password").value;
       const confirm = document.getElementById("reg-password-confirm").value;
+      const address = document.getElementById("reg-address").value.trim();
+      if (address.length < 5) {
+        msg.textContent = "اكتب العنوان بالتفصيل";
+        return;
+      }
       if (password !== confirm) {
         msg.textContent = "كلمتين المرور مش زي بعض";
         return;
@@ -88,6 +93,8 @@
           body: JSON.stringify({
             name: document.getElementById("reg-name").value,
             phone: document.getElementById("reg-phone").value,
+            email: document.getElementById("reg-email").value.trim(),
+            address,
             password,
           }),
         });

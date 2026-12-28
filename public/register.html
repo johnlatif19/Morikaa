@@ -18,6 +18,8 @@
     <form id="register-form" autocomplete="on">
       <label>الاسم <input id="reg-name" type="text" autocomplete="name" required /></label>
       <label>رقم الموبايل <input id="reg-phone" type="tel" inputmode="tel" placeholder="01xxxxxxxxx" autocomplete="tel" required /></label>
+      <label>البريد الإلكتروني <input id="reg-email" type="email" inputmode="email" placeholder="name@example.com" autocomplete="email" required /></label>
+      <label>العنوان <input id="reg-address" type="text" placeholder="المدينة، الشارع، رقم العمارة، الدور" autocomplete="street-address" maxlength="200" required /></label>
       <label>كلمة المرور <input id="reg-password" type="password" autocomplete="new-password" required minlength="8" /></label>
       <label>تأكيد كلمة المرور <input id="reg-password-confirm" type="password" autocomplete="new-password" required minlength="8" /></label>
       <button type="submit" class="btn btn-primary btn-block">إنشاء الحساب</button>

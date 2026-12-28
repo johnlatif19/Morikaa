@@ -5,7 +5,6 @@ const { adminRequired } = require("./auth");
 const { customerRequired } = require("./customer-session");
 const { orderLimiter } = require("./security");
 const { wrap, httpError } = require("./http");
-const { startOfToday } = require("./time");
 
 const router = express.Router();
 
@@ -154,6 +153,7 @@ async function computeOrderTotals({ items, couponCode, fulfillment, settings, ar
       itemId: dbItem.id,
       name: dbItem.name,
       unitPrice,
+      costPrice: dbItem.costPrice === undefined ? null : dbItem.costPrice,
       quantity,
       lineTotal: unitPrice * quantity,
     });
@@ -298,6 +298,7 @@ async function createOrder({
             itemId: line.itemId,
             name: line.name,
             unitPrice: line.unitPrice,
+            costPrice: line.costPrice,
             quantity: line.quantity,
             lineTotal: line.lineTotal,
           })),
@@ -450,7 +451,10 @@ router.get(
       prisma.order.findMany({
         where,
         orderBy: { createdAt: "desc" },
-        include: { items: true, user: { select: { id: true, name: true, phone: true } } },
+        include: {
+          items: true,
+          user: { select: { id: true, name: true, phone: true, email: true, address: true } },
+        },
         skip: (page - 1) * pageSize,
         take: pageSize,
       }),
@@ -555,40 +559,6 @@ router.get(
     const url = `https://wa.me/${phone}?text=${encodeURIComponent(lines.join("\n"))}`;
     if (String(req.query.redirect || "") === "1") return res.redirect(url);
     res.json({ url });
-  })
-);
-
-router.get(
-  "/admin/report",
-  adminRequired,
-  wrap(async (req, res) => {
-    const start = startOfToday();
-    const ordersToday = await prisma.order.findMany({
-      where: { createdAt: { gte: start }, status: { not: "cancelled" } },
-      include: { items: true },
-    });
-    const revenueToday = ordersToday.reduce((sum, order) => sum + order.total, 0);
-    const itemCounts = {};
-    for (const order of ordersToday) {
-      for (const line of order.items) {
-        itemCounts[line.name] = (itemCounts[line.name] || 0) + line.quantity;
-      }
-    }
-    const top5 = Object.entries(itemCounts)
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 5)
-      .map(([name, qty]) => ({ name, qty }));
-    const couponsUsed = await prisma.couponRedemption.findMany({
-      where: { createdAt: { gte: start } },
-      include: { coupon: true },
-    });
-    res.json({
-      ordersToday: ordersToday.length,
-      revenueToday,
-      top5,
-      couponsUsed,
-      dayStartsAt: start.toISOString(),
-    });
   })
 );
 

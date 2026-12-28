@@ -126,6 +126,9 @@
         guestBox.classList.add("hidden");
         document.getElementById("cart-account-name").textContent = customer.name || "";
         document.getElementById("cart-account-phone").textContent = formatPhone(customer.phone);
+        if (customer.address && !addressInput.value.trim()) {
+          addressInput.value = customer.address;
+        }
       } else {
         ordersLink.classList.add("hidden");
         logoutBtn.classList.add("hidden");

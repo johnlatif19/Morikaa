@@ -125,6 +125,16 @@ function validateItemInput(body, isUpdate) {
   } else if (!isUpdate) {
     return { error: "اكتب سعر الصنف أو اختار سعر اليوم" };
   }
+  if (body.costPrice !== undefined) {
+    const rawCost = String(body.costPrice).trim();
+    if (rawCost === "") {
+      data.costPrice = null;
+    } else {
+      const costPrice = toInt(rawCost, -1);
+      if (costPrice < 0) return { error: "سعر التكلفة لازم يكون صفر أو أكتر" };
+      data.costPrice = costPrice;
+    }
+  }
   if (body.visible !== undefined || !isUpdate) data.visible = body.visible === undefined ? true : toBool(body.visible);
   if (body.soldOut !== undefined || !isUpdate) data.soldOut = body.soldOut === undefined ? false : toBool(body.soldOut);
   if (body.sortOrder !== undefined) data.sortOrder = toInt(body.sortOrder, 0);
@@ -150,6 +160,20 @@ router.get(
         items: {
           where: itemWhere,
           orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+          select: {
+            id: true,
+            name: true,
+            description: true,
+            price: true,
+            priceToday: true,
+            unit: true,
+            imageUrl: true,
+            visible: true,
+            soldOut: true,
+            sortOrder: true,
+            categoryId: true,
+            createdAt: true,
+          },
         },
       },
     });

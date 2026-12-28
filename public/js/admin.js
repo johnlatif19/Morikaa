@@ -17,7 +17,7 @@
   }
 
   function money(value) {
-    return `${value} جنيه`;
+    return `${Number(value || 0).toLocaleString("en-US")} جنيه`;
   }
 
   function formatPhone(value) {
@@ -219,9 +219,18 @@
             order.user
               ? el("div", {
                   class: "order-line",
-                  text: `حساب العميل: ${order.user.name} — ${formatPhone(order.user.phone)}`,
+                  text: [
+                    `حساب العميل: ${order.user.name}`,
+                    formatPhone(order.user.phone),
+                    order.user.email,
+                  ]
+                    .filter(Boolean)
+                    .join(" — "),
                 })
               : el("div", { class: "order-line order-legacy", text: "طلب قديم من غير حساب" }),
+            order.user && order.user.address
+              ? el("div", { class: "order-line", text: `عنوان الحساب: ${order.user.address}` })
+              : null,
             order.fulfillment === "delivery" && order.address
               ? el("div", { class: "order-line", text: `العنوان: ${order.address}` })
               : null,
@@ -270,6 +279,7 @@
     function buildItemForm(item, categories, onSaved) {
       const nameInput = el("input", { placeholder: "اسم الصنف" });
       const priceInput = el("input", { type: "number", min: "0", step: "1", placeholder: "السعر" });
+      const costInput = el("input", { type: "number", min: "0", step: "1", placeholder: "سعر التكلفة" });
       const unitInput = el("input", { placeholder: "الوحدة: قطعة، ربع كيلو..." });
       const sortInput = el("input", { type: "number", step: "1", placeholder: "الترتيب" });
       const categorySelect = select(
@@ -286,6 +296,7 @@
       if (item) {
         nameInput.value = item.name;
         priceInput.value = item.price === null || item.price === undefined ? "" : item.price;
+        costInput.value = item.costPrice === null || item.costPrice === undefined ? "" : item.costPrice;
         unitInput.value = item.unit || "";
         sortInput.value = item.sortOrder || 0;
       }
@@ -309,6 +320,7 @@
           formData.append("sortOrder", String(Number(sortInput.value) || 0));
           formData.append("priceToday", priceTodayBox.input.checked ? "true" : "false");
           if (!priceTodayBox.input.checked) formData.append("price", String(Number(priceInput.value) || 0));
+          formData.append("costPrice", String(costInput.value || "").trim());
           formData.append("visible", visibleBox.input.checked ? "true" : "false");
           formData.append("soldOut", soldOutBox.input.checked ? "true" : "false");
           if (removeImageBox && removeImageBox.input.checked) formData.append("removeImage", "true");
@@ -335,6 +347,7 @@
         el("div", { class: "admin-grid" }, [
           field("الاسم", nameInput),
           field("السعر", priceInput),
+          field("سعر التكلفة (للإدارة بس)", costInput),
           field("الوحدة", unitInput),
           field("التصنيف", categorySelect),
           field("الترتيب", sortInput),
@@ -381,6 +394,10 @@
             class: "order-meta",
             text: `${item.priceToday || item.price === null ? "سعر اليوم" : money(item.price)}${
               item.unit ? ` — ${item.unit}` : ""
+            } — التكلفة: ${
+              item.costPrice === null || item.costPrice === undefined
+                ? "مش محددة"
+                : money(item.costPrice)
             } — ${item.category ? item.category.name : ""}`,
           }),
           item.imageUrl ? el("img", { class: "admin-thumb", src: item.imageUrl, alt: item.name }) : null,
@@ -1136,30 +1153,246 @@
       ]);
     }
 
+    const reportState = { period: "thisMonth" };
+
+    function dayLabel(day) {
+      return `${day.slice(8, 10)}/${day.slice(5, 7)}`;
+    }
+
+    function changeNode(change) {
+      if (!change || change.direction === "none") {
+        return el("div", { class: "change-value none", text: "مفيش شهر سابق للمقارنة" });
+      }
+      const arrow = change.direction === "up" ? "▲" : change.direction === "down" ? "▼" : "•";
+      const sign = change.percent > 0 ? "+" : "";
+      return el("div", { class: `change-value ${change.direction}` }, [
+        el("span", { class: "change-arrow", text: arrow }),
+        el("span", { dir: "ltr", text: `${sign}${change.percent}%` }),
+      ]);
+    }
+
+    function periodCard(period, isSelected) {
+      const rows = [
+        { key: "التكلفة", value: money(period.cogs) },
+        {
+          key: period.missingCost.lines > 0 ? "الربح الإجمالي (غير كامل)" : "الربح الإجمالي",
+          value: money(period.grossProfit),
+          profit: true,
+        },
+        { key: "عدد الطلبات", value: String(period.orderCount) },
+        { key: "متوسط الطلب", value: money(period.averageOrderValue) },
+        { key: "الخصومات", value: money(period.discounts) },
+        { key: "التوصيل (منفصل)", value: money(period.deliveryFees) },
+      ];
+      const children = [
+        el("div", { class: "period-head" }, [
+          el("span", { class: "period-title", text: period.label }),
+          el("span", {
+            class: "period-range",
+            dir: "ltr",
+            text:
+              period.startsOn === period.endsOn
+                ? dayLabel(period.startsOn)
+                : `${dayLabel(period.startsOn)} — ${dayLabel(period.endsOn)}`,
+          }),
+        ]),
+        el("div", { class: "period-value", text: money(period.revenue) }),
+        el("div", { class: "period-sub", text: "إيراد بعد الخصم، من غير التوصيل" }),
+        el("div", { class: "period-rows" }, rows.map((row) =>
+          el("div", { class: `period-row${row.profit ? " profit" : ""}${row.profit && period.grossProfit < 0 ? " negative" : ""}` }, [
+            el("span", { class: "k", text: row.key }),
+            el("span", { class: "v", text: row.value }),
+          ])
+        )),
+      ];
+      if (period.missingCost.items > 0) {
+        children.push(
+          el("div", {
+            class: "period-warning",
+            text: `ناقص تكلفة: ${period.missingCost.items} صنف — ${money(period.missingCost.revenue)} إيراد مش داخل في الربح`,
+          })
+        );
+      }
+      return el("div", { class: `admin-card period-card${isSelected ? " selected" : ""}` }, children);
+    }
+
+    function topBlock(title, entries, valueFor, ltrValue) {
+      return el("div", { class: "top-block" }, [
+        el("h4", { text: title }),
+        entries.length === 0
+          ? el("p", { class: "admin-hint", text: "مفيش أصناف في الفترة دي" })
+          : el("div", { class: "top-list" }, entries.map((entry, index) =>
+              el("div", { class: "top-row" }, [
+                el("span", { class: "top-rank", text: String(index + 1) }),
+                el("span", {
+                  class: "top-name",
+                  text: entry.name,
+                  title: `${entry.name} — ${money(entry.revenue)} إيراد${entry.missingCost ? " — ناقص تكلفة" : ""}`,
+                }),
+                el("span", {
+                  class: `top-value${entry.profit < 0 ? " negative" : ""}${entry.missingCost ? " partial" : ""}`,
+                  dir: ltrValue ? "ltr" : null,
+                  text: valueFor(entry),
+                }),
+              ])
+            )),
+      ]);
+    }
+
+    function chartCard(chart) {
+      const plot = el("div", { class: "chart-plot", dir: "ltr" }, chart.days.map((day) =>
+        el("div", {
+          class: "chart-col",
+          title: `${dayLabel(day.day)} — ${money(day.revenue)} — ${day.orderCount} طلب`,
+        }, [
+          el("div", {
+            class: `chart-bar${day.revenue > 0 ? "" : " empty"}`,
+            style: `height:${day.heightPercent}%`,
+          }),
+        ])
+      ));
+      const last = chart.days.length - 1;
+      const labels = el("div", { class: "chart-labels", dir: "ltr" }, chart.days.map((day, index) => {
+        const show = index === last || (index % 5 === 0 && last - index > 4);
+        return el("span", {
+          class: "chart-label",
+          text: show ? dayLabel(day.day) : "",
+        });
+      }));
+      return el("div", { class: "admin-card chart-card" }, [
+        el("div", { class: "order-head" }, [
+          el("h3", { text: "إيراد آخر 30 يوم" }),
+          el("span", { class: "chart-max", text: `أعلى يوم: ${money(chart.maxRevenue)}` }),
+        ]),
+        plot,
+        labels,
+        el("p", {
+          class: "admin-hint",
+          text: "كل عمود يوم بتوقيت القاهرة، الإيراد بعد الخصم ومن غير التوصيل.",
+        }),
+      ]);
+    }
+
+    function costWarning(report) {
+      const missing = report.catalogue.itemsMissingCost;
+      if (!missing) return null;
+      const names = report.catalogue.missingCostItems.slice(0, 8).map((entry) => entry.name).join("، ");
+      const extra = missing > 8 ? ` و${missing - 8} كمان` : "";
+      return el("div", { class: "cost-warning" }, [
+        el("strong", { text: `${missing} صنف من غير سعر تكلفة` }),
+        el("div", {
+          text: "الأصناف دي بتتحسب في الإيراد بس، ومش داخلة في التكلفة ولا في الربح، فالربح ظاهر أقل من الحقيقي. املا سعر التكلفة من تاب المنيو.",
+        }),
+        el("div", { class: "cost-warning-names", text: `${names}${extra}` }),
+      ]);
+    }
+
     async function loadReport() {
       const tab = document.getElementById("tab-report");
-      const data = await api("/api/admin/report");
+      let data;
+      try {
+        data = await api(`/api/admin/report?period=${encodeURIComponent(reportState.period)}`);
+      } catch (err) {
+        tab.innerHTML = "";
+        tab.appendChild(el("p", { class: "message", text: err.message }));
+        return;
+      }
+
       tab.innerHTML = "";
       tab.appendChild(
-        el("div", { class: "admin-card" }, [
-          el("h3", { text: "تقرير اليوم" }),
-          el("div", {
+        el("div", { class: "report-head" }, [
+          el("h2", { text: "التقرير" }),
+          el("span", {
             class: "admin-hint",
-            text: `بيبدأ من ${new Date(data.dayStartsAt).toLocaleString("ar-EG")} (توقيت القاهرة)`,
+            text: `محسوب على السيرفر بتوقيت القاهرة — آخر تحديث ${new Date(data.generatedAt).toLocaleTimeString("en-GB", { timeZone: "Africa/Cairo", hour: "2-digit", minute: "2-digit" })}`,
           }),
-          el("div", { class: "report-row", text: `عدد الطلبات: ${data.ordersToday}` }),
-          el("div", { class: "report-row", text: `الإيرادات: ${money(data.revenueToday)}` }),
-          el("h3", { text: "أكثر 5 أصناف" }),
-          ...(data.top5.length === 0
-            ? [el("p", { class: "admin-hint", text: "مفيش طلبات النهاردة" })]
-            : data.top5.map((entry) =>
-                el("div", { class: "report-row", text: `${entry.name} — ${entry.qty}` })
-              )),
-          el("h3", { text: "كوبونات مستخدمة" }),
-          ...(data.couponsUsed.length === 0
-            ? [el("p", { class: "admin-hint", text: "مفيش كوبونات مستخدمة النهاردة" })]
-            : data.couponsUsed.map((entry) =>
-                el("div", { class: "report-row", text: entry.coupon.code })
+        ])
+      );
+
+      const warning = costWarning(data);
+      if (warning) tab.appendChild(warning);
+
+      tab.appendChild(
+        el("div", { class: "report-periods" }, ["today", "thisMonth", "lastMonth"].map((key) =>
+          periodCard(data.periods[key], key === data.selected.key)
+        ))
+      );
+
+      tab.appendChild(
+        el("div", { class: "admin-card" }, [
+          el("h3", { text: "الشهر ده مقابل الشهر اللي فات" }),
+          el("div", { class: "change-grid" }, [
+            el("div", { class: "change-item" }, [
+              el("div", { class: "change-label", text: "الإيراد" }),
+              changeNode(data.changes.revenue),
+              el("div", {
+                class: "change-sub",
+                text: `${money(data.periods.thisMonth.revenue)} مقابل ${money(data.periods.lastMonth.revenue)}`,
+              }),
+            ]),
+            el("div", { class: "change-item" }, [
+              el("div", { class: "change-label", text: "الربح الإجمالي" }),
+              changeNode(data.changes.grossProfit),
+              el("div", {
+                class: "change-sub",
+                text: `${money(data.periods.thisMonth.grossProfit)} مقابل ${money(data.periods.lastMonth.grossProfit)}`,
+              }),
+            ]),
+            el("div", { class: "change-item" }, [
+              el("div", { class: "change-label", text: "عدد الطلبات" }),
+              changeNode(data.changes.orderCount),
+              el("div", {
+                class: "change-sub",
+                text: `${data.periods.thisMonth.orderCount} مقابل ${data.periods.lastMonth.orderCount}`,
+              }),
+            ]),
+          ]),
+        ])
+      );
+
+      tab.appendChild(
+        el("div", { class: "admin-card" }, [
+          el("div", { class: "order-head" }, [
+            el("h3", { text: "أصناف الفترة" }),
+            el("div", { class: "period-switch" }, [
+              ["today", "النهاردة"],
+              ["thisMonth", "الشهر ده"],
+              ["lastMonth", "الشهر اللي فات"],
+            ].map(([key, label]) =>
+              el("button", {
+                class: `period-btn${data.selected.key === key ? " active" : ""}`,
+                text: label,
+                onClick: () => {
+                  if (reportState.period === key) return;
+                  reportState.period = key;
+                  loadReport();
+                },
+              })
+            )),
+          ]),
+          el("div", { class: "report-cols" }, [
+            topBlock("الأكثر مبيعاً بالكمية", data.selected.topByQuantity, (entry) => `× ${entry.quantity}`, true),
+            topBlock(
+              "الأكثر ربحاً",
+              data.selected.topByProfit,
+              (entry) => `${money(entry.profit)}${entry.missingCost ? " *" : ""}`
+            ),
+          ]),
+          data.selected.topByProfit.some((entry) => entry.missingCost)
+            ? el("p", { class: "admin-hint", text: "علامة * معناها إن الصنف ده فيه سطور من غير سعر تكلفة، فربحه ناقص." })
+            : null,
+        ])
+      );
+
+      tab.appendChild(chartCard(data.chart));
+
+      tab.appendChild(
+        el("div", { class: "admin-card" }, [
+          el("h3", { text: `كوبونات ${data.selected.label}` }),
+          data.selected.coupons.length === 0
+            ? el("p", { class: "admin-hint", text: "مفيش كوبونات مستخدمة في الفترة دي" })
+            : el("div", { class: "coupon-list" }, data.selected.coupons.map((entry) =>
+                el("div", { class: "report-row", text: `${entry.code} — ${entry.count} مرة` })
               )),
         ])
       );
