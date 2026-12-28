@@ -7,41 +7,13 @@
     }
   },
   "rewrites": [
-    {
-      "source": "/api/(.*)",
-      "destination": "/api"
-    },
-    {
-      "source": "/",
-      "destination": "/public/index.html"
-    },
-    {
-      "source": "/track",
-      "destination": "/public/track.html"
-    },
-    {
-      "source": "/track/(.*)",
-      "destination": "/public/track.html"
-    },
-    {
-      "source": "/login",
-      "destination": "/public/login.html"
-    },
-    {
-      "source": "/register",
-      "destination": "/public/register.html"
-    },
-    {
-      "source": "/login-admin",
-      "destination": "/public/login-admin.html"
-    },
-    {
-      "source": "/dashboard-admin",
-      "destination": "/public/dashboard-admin.html"
-    },
-    {
-      "source": "/(.*)",
-      "destination": "/public/$1"
-    }
+    { "source": "/api/(.*)", "destination": "/api" },
+    { "source": "/", "destination": "/index.html" },
+    { "source": "/track", "destination": "/track.html" },
+    { "source": "/track/(.*)", "destination": "/track.html" },
+    { "source": "/login", "destination": "/login.html" },
+    { "source": "/register", "destination": "/register.html" },
+    { "source": "/login-admin", "destination": "/login-admin.html" },
+    { "source": "/dashboard-admin", "destination": "/dashboard-admin.html" }
   ]
 }
