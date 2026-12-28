@@ -130,12 +130,12 @@ router.post(
   authLimiter,
   wrap(async (req, res) => {
     const body = req.body || {};
-    const phone = normalizePhone(body.phone);
+    const email = cleanEmail(body.email);
     const password = String(body.password || "");
-    if (!phone || !password) {
-      return res.status(400).json({ error: "لازم تدخل رقم الموبايل وكلمة المرور" });
+    if (!email || !password) {
+      return res.status(400).json({ error: "لازم تدخل البريد الإلكتروني وكلمة المرور" });
     }
-    const user = await prisma.user.findUnique({ where: { phone } });
+    const user = await prisma.user.findUnique({ where: { email } });
     if (!user || user.role !== CUSTOMER_ROLE) {
       await bcrypt.compare(password, dummyHash);
       return res.status(401).json({ error: BAD_LOGIN });
