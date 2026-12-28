@@ -20,8 +20,7 @@ const MAX_PASSWORD_LENGTH = 128;
 const GENERIC_SENT = "لو البريد ده مسجل عندنا، هيوصلك كود من ٦ أرقام على الإيميل خلال دقيقة.";
 const GENERIC_CODE_ERROR = "الكود غلط أو انتهت صلاحيته، اطلب كود جديد";
 const LOCKED_CODE_ERROR = "محاولات كتير على الكود ده، اطلب كود جديد";
-const NOT_CONFIGURED =
-  "خدمة إرسال الكود مش متظبطة على السيرفر: لازم SMTP_HOST و SMTP_PORT و EMAIL_FROM، ولو السيرفر بيطلب تسجيل دخول ضيف SMTP_USER و SMTP_PASS";
+const NOT_CONFIGURED = "حدث خطأ، حاول تاني بعد شوية";
 
 const dummyHash = bcrypt.hashSync("morikaa-dummy-code", 10);
 
