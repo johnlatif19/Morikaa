@@ -1,12 +1,10 @@
 const express = require("express");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
-const validator = require("validator");
 const prisma = require("./db");
 const { authLimiter } = require("./security");
 const { config } = require("./env");
 const { wrap } = require("./http");
-const { normalizePhone } = require("./phone");
 
 const router = express.Router();
 
@@ -80,74 +78,11 @@ function roleGuard(roles, forbiddenMessage) {
   });
 }
 
-const authRequired = roleGuard(["owner", "editor", "customer"], "مالكش صلاحية");
+const authRequired = roleGuard(["owner", "editor"], "مالكش صلاحية");
 
 const adminRequired = roleGuard(["owner", "editor"], "مالكش صلاحية");
 
 const ownerRequired = roleGuard(["owner"], "التعديل ده للمالك بس");
-
-router.post(
-  "/register",
-  authLimiter,
-  wrap(async (req, res) => {
-    const { email, password, name, phone } = req.body || {};
-    if (!email || !password || !name) {
-      return res.status(400).json({ error: "لازم تدخل الاسم والبريد وكلمة المرور" });
-    }
-    if (!validator.isEmail(String(email))) {
-      return res.status(400).json({ error: "البريد الإلكتروني غير صحيح" });
-    }
-    if (String(password).length < 6) {
-      return res.status(400).json({ error: "كلمة المرور لازم 6 حروف على الأقل" });
-    }
-    let normalizedPhone = null;
-    if (phone) {
-      normalizedPhone = normalizePhone(phone);
-      if (!normalizedPhone) {
-        return res.status(400).json({ error: "رقم الهاتف غير صحيح" });
-      }
-    }
-    const exists = await prisma.user.findUnique({
-      where: { email: String(email).toLowerCase() },
-    });
-    if (exists) return res.status(409).json({ error: "البريد ده مسجل بالفعل" });
-    const hash = await bcrypt.hash(String(password), 10);
-    const user = await prisma.user.create({
-      data: {
-        email: String(email).toLowerCase(),
-        password: hash,
-        name: String(name),
-        phone: normalizedPhone,
-        role: "customer",
-      },
-    });
-    setAuthCookie(res, signToken(user));
-    res.json({
-      user: { id: user.id, email: user.email, name: user.name, role: user.role },
-    });
-  })
-);
-
-router.post(
-  "/login",
-  authLimiter,
-  wrap(async (req, res) => {
-    const { email, password } = req.body || {};
-    if (!email || !password) {
-      return res.status(400).json({ error: "لازم تدخل البريد وكلمة المرور" });
-    }
-    const user = await prisma.user.findUnique({
-      where: { email: String(email).toLowerCase() },
-    });
-    if (!user) return res.status(401).json({ error: "البريد أو كلمة المرور غلط" });
-    const ok = await bcrypt.compare(String(password), user.password);
-    if (!ok) return res.status(401).json({ error: "البريد أو كلمة المرور غلط" });
-    setAuthCookie(res, signToken(user));
-    res.json({
-      user: { id: user.id, email: user.email, name: user.name, role: user.role },
-    });
-  })
-);
 
 router.post(
   "/admin/login",

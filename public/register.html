@@ -16,14 +16,16 @@
     <p class="tagline">إنشاء حساب جديد</p>
 
     <form id="register-form" autocomplete="on">
-      <label>الاسم <input id="reg-name" type="text" required /></label>
-      <label>البريد الإلكتروني <input id="reg-email" type="email" required /></label>
-      <label>كلمة المرور <input id="reg-password" type="password" required minlength="6" /></label>
-      <label>الهاتف <input id="reg-phone" type="tel" placeholder="01xxxxxxxxx" /></label>
+      <label>الاسم <input id="reg-name" type="text" autocomplete="name" required /></label>
+      <label>رقم الموبايل <input id="reg-phone" type="tel" inputmode="tel" placeholder="01xxxxxxxxx" autocomplete="tel" required /></label>
+      <label>كلمة المرور <input id="reg-password" type="password" autocomplete="new-password" required minlength="8" /></label>
+      <label>تأكيد كلمة المرور <input id="reg-password-confirm" type="password" autocomplete="new-password" required minlength="8" /></label>
       <button type="submit" class="btn btn-primary btn-block">إنشاء الحساب</button>
       <p id="register-message" class="message"></p>
     </form>
-    <p class="auth-link">لديك حساب؟ <a href="/login">تسجيل الدخول</a></p>
+
+    <p class="auth-link">لديك حساب؟ <a href="/login" data-keep-next>تسجيل الدخول</a></p>
+    <p class="auth-link"><a href="/">رجوع للمنيو</a></p>
   </div>
 
   <script src="/js/api.js"></script>

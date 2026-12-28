@@ -21,8 +21,8 @@
       </div>
       <nav class="header-actions">
         <a id="whatsapp-link" class="btn btn-whatsapp" target="_blank" rel="noopener">واتساب</a>
-        <a id="login-link" class="btn btn-outline" href="/login">دخول</a>
-        <a id="track-link" class="btn btn-outline" href="/track">تتبع طلب</a>
+        <a id="orders-link" class="btn btn-outline hidden" href="/orders">طلباتك</a>
+        <a id="login-link" class="btn btn-outline" href="/login?next=/">دخول</a>
         <a id="logout-btn" class="btn btn-outline hidden" href="#">خروج</a>
       </nav>
     </div>
@@ -51,6 +51,19 @@
     </div>
 
     <div id="cart-form-fields" class="cart-form">
+      <div id="cart-account" class="cart-account hidden">
+        <p>هتطلب باسم <strong id="cart-account-name"></strong></p>
+        <p id="cart-account-phone" class="cart-account-phone"></p>
+      </div>
+
+      <div id="cart-guest" class="cart-guest hidden">
+        <p>عشان تكمل الطلب لازم يكون عندك حساب.</p>
+        <div class="cart-guest-actions">
+          <a id="guest-login" class="btn btn-primary" href="/login?next=/">تسجيل الدخول</a>
+          <a id="guest-register" class="btn btn-outline" href="/register?next=/">حساب جديد</a>
+        </div>
+      </div>
+
       <label>كود الخصم
         <input id="coupon-input" type="text" placeholder="كود الكوبون" />
       </label>
@@ -58,8 +71,6 @@
         <label><input type="radio" id="fulfillment-pickup" name="fulfillment" value="pickup" checked /> استلام</label>
         <label><input type="radio" id="fulfillment-delivery" name="fulfillment" value="delivery" /> توصيل</label>
       </div>
-      <label>الاسم <input id="customer-name" type="text" required /></label>
-      <label>الهاتف <input id="customer-phone" type="tel" placeholder="01xxxxxxxxx" required /></label>
       <label id="area-label" class="hidden">منطقة التوصيل
         <select id="customer-area"></select>
       </label>
@@ -75,6 +86,7 @@
       <p class="order-success-note">ابعت الطلب على واتساب عشان المطبخ يبدأ يجهزه.</p>
       <a id="success-whatsapp" class="btn btn-whatsapp btn-block" target="_blank" rel="noopener">إرسال الطلب على واتساب</a>
       <a id="success-track" class="btn btn-outline btn-block">تتبع الطلب</a>
+      <a id="success-orders" class="btn btn-outline btn-block" href="/orders">كل طلباتك</a>
     </div>
   </aside>
 

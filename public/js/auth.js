@@ -1,5 +1,5 @@
-﻿(function () {
-  const { api } = window.MorikaaAPI;
+(function () {
+  const { api, nextParam, withNext } = window.MorikaaAPI;
 
   function setupPasswordToggles() {
     document.querySelectorAll('input[type="password"]').forEach((input) => {
@@ -29,7 +29,20 @@
     });
   }
 
+  function keepNextOnLinks() {
+    document.querySelectorAll("[data-keep-next]").forEach((link) => {
+      const href = link.getAttribute("href");
+      if (!href) return;
+      link.setAttribute("href", withNext(href));
+    });
+  }
+
+  function goBack() {
+    window.location.href = nextParam() || "/";
+  }
+
   document.addEventListener("DOMContentLoaded", setupPasswordToggles);
+  document.addEventListener("DOMContentLoaded", keepNextOnLinks);
 
   const loginForm = document.getElementById("login-form");
   if (loginForm) {
@@ -37,17 +50,20 @@
     loginForm.addEventListener("submit", async (e) => {
       e.preventDefault();
       msg.textContent = "";
+      const button = loginForm.querySelector('button[type="submit"]');
+      button.disabled = true;
       try {
-        await api("/api/auth/login", {
+        await api("/api/customer/login", {
           method: "POST",
           body: JSON.stringify({
-            email: document.getElementById("email").value,
+            phone: document.getElementById("phone").value,
             password: document.getElementById("password").value,
           }),
         });
-        window.location.href = "/";
+        goBack();
       } catch (err) {
         msg.textContent = err.message;
+        button.disabled = false;
       }
     });
   }
@@ -58,19 +74,27 @@
     registerForm.addEventListener("submit", async (e) => {
       e.preventDefault();
       msg.textContent = "";
+      const password = document.getElementById("reg-password").value;
+      const confirm = document.getElementById("reg-password-confirm").value;
+      if (password !== confirm) {
+        msg.textContent = "كلمتين المرور مش زي بعض";
+        return;
+      }
+      const button = registerForm.querySelector('button[type="submit"]');
+      button.disabled = true;
       try {
-        await api("/api/auth/register", {
+        await api("/api/customer/register", {
           method: "POST",
           body: JSON.stringify({
             name: document.getElementById("reg-name").value,
-            email: document.getElementById("reg-email").value,
-            password: document.getElementById("reg-password").value,
             phone: document.getElementById("reg-phone").value,
+            password,
           }),
         });
-        window.location.href = "/";
+        goBack();
       } catch (err) {
         msg.textContent = err.message;
+        button.disabled = false;
       }
     });
   }
@@ -95,6 +119,7 @@
       }
     });
   }
+
   function setupPasswordReset() {
     const openLink = document.getElementById("reset-open");
     const panel = document.getElementById("reset-panel");

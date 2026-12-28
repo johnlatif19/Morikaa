@@ -19,6 +19,15 @@
     return `${value} جنيه`;
   }
 
+  function formatPhone(value) {
+    const digits = String(value || "").replace(/\D/g, "");
+    if (digits.startsWith("20") && digits.length === 12) return `0${digits.slice(2)}`;
+    return digits;
+  }
+
+  const CART_KEY = "morikaa_cart_v1";
+  const RESUME_KEY = "morikaa_resume_cart";
+
   async function init() {
     const menuContainer = document.getElementById("menu-container");
     if (!menuContainer) return;
@@ -52,6 +61,7 @@
     const successTrack = document.getElementById("success-track");
 
     let cart = [];
+    let customer = null;
     let menuData = { categories: [], settings: null, offers: [] };
 
     try {
@@ -96,21 +106,95 @@
     }
 
     try {
-      const me = await api("/api/auth/me");
-      if (me.user) {
-        document.getElementById("login-link").classList.add("hidden");
-        document.getElementById("logout-btn").classList.remove("hidden");
-        document.getElementById("customer-name").value = me.user.name || "";
-        document.getElementById("customer-phone").value = me.user.phone || "";
-      }
+      const session = await api("/api/customer/me");
+      customer = session.customer || null;
     } catch {
-      document.getElementById("login-link").classList.remove("hidden");
+      customer = null;
+    }
+
+    function applyCustomer() {
+      const ordersLink = document.getElementById("orders-link");
+      const loginLink = document.getElementById("login-link");
+      const logoutBtn = document.getElementById("logout-btn");
+      const accountBox = document.getElementById("cart-account");
+      const guestBox = document.getElementById("cart-guest");
+      if (customer) {
+        ordersLink.classList.remove("hidden");
+        logoutBtn.classList.remove("hidden");
+        loginLink.classList.add("hidden");
+        accountBox.classList.remove("hidden");
+        guestBox.classList.add("hidden");
+        document.getElementById("cart-account-name").textContent = customer.name || "";
+        document.getElementById("cart-account-phone").textContent = formatPhone(customer.phone);
+      } else {
+        ordersLink.classList.add("hidden");
+        logoutBtn.classList.add("hidden");
+        loginLink.classList.remove("hidden");
+        accountBox.classList.add("hidden");
+        guestBox.classList.remove("hidden");
+      }
+    }
+
+    function saveCart() {
+      try {
+        localStorage.setItem(
+          CART_KEY,
+          JSON.stringify(cart.map((line) => ({ itemId: line.itemId, quantity: line.quantity })))
+        );
+      } catch {}
+    }
+
+    function loadCart() {
+      let stored = [];
+      try {
+        stored = JSON.parse(localStorage.getItem(CART_KEY) || "[]");
+      } catch {
+        stored = [];
+      }
+      if (!Array.isArray(stored)) return;
+      const available = new Map();
+      for (const category of menuData.categories) {
+        for (const item of category.items) available.set(item.id, item);
+      }
+      for (const entry of stored) {
+        const item = available.get(String(entry && entry.itemId));
+        if (!item) continue;
+        if (item.soldOut || item.priceToday || item.price === null) continue;
+        const quantity = Math.min(
+          MAX_LINE_QUANTITY,
+          Math.max(0, Number.parseInt(entry && entry.quantity, 10) || 0)
+        );
+        if (quantity <= 0) continue;
+        cart.push({
+          itemId: item.id,
+          name: item.name,
+          price: item.price,
+          unit: item.unit || "",
+          quantity,
+        });
+      }
+    }
+
+    function resumeAfterLogin() {
+      try {
+        localStorage.setItem(RESUME_KEY, "1");
+      } catch {}
+    }
+
+    function consumeResume() {
+      try {
+        const pending = localStorage.getItem(RESUME_KEY) === "1";
+        if (pending) localStorage.removeItem(RESUME_KEY);
+        return pending;
+      } catch {
+        return false;
+      }
     }
 
     document.getElementById("logout-btn").addEventListener("click", async (event) => {
       event.preventDefault();
-      await api("/api/auth/logout", { method: "POST" });
-      window.location.reload();
+      await api("/api/customer/logout", { method: "POST" });
+      window.location.href = "/";
     });
 
     function matches(item, category, query) {
@@ -182,6 +266,7 @@
         });
       }
       cartMessage.textContent = "";
+      saveCart();
       renderCart();
       cartPanel.classList.remove("hidden");
     }
@@ -222,6 +307,7 @@
       }
       line.quantity += delta;
       if (line.quantity <= 0) cart = cart.filter((entry) => entry.itemId !== itemId);
+      saveCart();
       renderCart();
     }
 
@@ -290,10 +376,14 @@
         cartMessage.textContent = "السلة فاضية";
         return;
       }
+      if (!customer) {
+        saveCart();
+        resumeAfterLogin();
+        window.location.href = "/login?next=/";
+        return;
+      }
       const fulfillment = currentFulfillment();
       const body = {
-        customerName: document.getElementById("customer-name").value.trim(),
-        customerPhone: document.getElementById("customer-phone").value.trim(),
         address: fulfillment === "delivery" ? addressInput.value.trim() : null,
         area: fulfillment === "delivery" ? areaSelect.value || null : null,
         notes: document.getElementById("customer-notes").value.trim() || null,
@@ -301,13 +391,9 @@
         items: cartPayload(),
         couponCode: couponInput.value.trim() || null,
       };
-      if (!body.customerName || !body.customerPhone) {
-        cartMessage.textContent = "الاسم والهاتف مطلوبان";
-        return;
-      }
       submitBtn.disabled = true;
       try {
-        const result = await api("/api/public/orders", {
+        const result = await api("/api/customer/orders", {
           method: "POST",
           body: JSON.stringify(body),
         });
@@ -333,6 +419,7 @@
         formFields.classList.add("hidden");
         successPanel.classList.remove("hidden");
         cart = [];
+        saveCart();
         cartCount.textContent = "0";
         cartItemsEl.innerHTML = "";
         cartSubtotal.textContent = money(0);
@@ -345,8 +432,12 @@
       }
     });
 
+    applyCustomer();
+    loadCart();
+    renderCart();
     syncFulfillmentFields();
     renderMenu();
+    if (cart.length > 0 && consumeResume()) cartPanel.classList.remove("hidden");
   }
 
   document.addEventListener("DOMContentLoaded", init);

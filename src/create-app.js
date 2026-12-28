@@ -6,12 +6,12 @@ const auth = require("./auth");
 const passwordReset = require("./password-reset");
 const menu = require("./menu");
 const orders = require("./orders");
+const customer = require("./customer");
 const { wrap } = require("./http");
 const {
   securityHeaders,
   corsConfig,
   apiLimiter,
-  orderLimiter,
   couponLimiter,
   csrfProtection,
   issueCsrfCookie,
@@ -26,6 +26,7 @@ const PAGES = {
   "/register": "register.html",
   "/login-admin": "login-admin.html",
   "/dashboard-admin": "dashboard-admin.html",
+  "/orders": "orders.html",
   "/track": "track.html",
   "/track/:code": "track.html",
 };
@@ -44,11 +45,11 @@ function createApp() {
   app.use(issueCsrfCookie);
   app.use("/api", apiLimiter);
   app.use("/api", csrfProtection);
-  app.use("/api/public/orders", orderLimiter);
   app.use("/api/public/validate-coupon", couponLimiter);
 
   app.use("/api/auth", passwordReset.router);
   app.use("/api/auth", auth.router);
+  app.use("/api/customer", customer.router);
   app.use("/api", menu.router);
   app.use("/api", orders.router);
 

@@ -16,6 +16,10 @@
       "destination": "/public/index.html"
     },
     {
+      "source": "/orders",
+      "destination": "/public/orders.html"
+    },
+    {
       "source": "/track",
       "destination": "/public/track.html"
     },

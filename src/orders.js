@@ -2,8 +2,9 @@ const crypto = require("crypto");
 const express = require("express");
 const prisma = require("./db");
 const { adminRequired } = require("./auth");
+const { customerRequired } = require("./customer-session");
+const { orderLimiter } = require("./security");
 const { wrap, httpError } = require("./http");
-const { normalizePhone } = require("./phone");
 const { startOfToday } = require("./time");
 
 const router = express.Router();
@@ -260,19 +261,81 @@ router.post(
   })
 );
 
+async function createOrder({
+  userId,
+  customerName,
+  customerPhone,
+  address,
+  notes,
+  fulfillment,
+  result,
+}) {
+  let code = generateCode();
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    const exists = await prisma.order.findUnique({ where: { code } });
+    if (!exists) break;
+    code = generateCode();
+  }
+
+  return prisma.$transaction(async (tx) => {
+    const created = await tx.order.create({
+      data: {
+        code,
+        userId,
+        customerName,
+        customerPhone,
+        address,
+        notes,
+        fulfillment,
+        status: "placed",
+        subtotal: result.subtotal,
+        discount: result.discount,
+        deliveryFee: result.deliveryFee,
+        total: result.total,
+        couponCode: result.coupon ? result.coupon.code : null,
+        items: {
+          create: result.lineItems.map((line) => ({
+            itemId: line.itemId,
+            name: line.name,
+            unitPrice: line.unitPrice,
+            quantity: line.quantity,
+            lineTotal: line.lineTotal,
+          })),
+        },
+      },
+      include: { items: true },
+    });
+    if (result.coupon) {
+      if (result.coupon.maxUses) {
+        const claimed = await tx.coupon.updateMany({
+          where: {
+            id: result.coupon.id,
+            usedCount: { lt: result.coupon.maxUses },
+          },
+          data: { usedCount: { increment: 1 } },
+        });
+        if (claimed.count === 0) throw httpError(409, "كود الخصم خلص");
+      } else {
+        await tx.coupon.update({
+          where: { id: result.coupon.id },
+          data: { usedCount: { increment: 1 } },
+        });
+      }
+      await tx.couponRedemption.create({
+        data: { couponId: result.coupon.id, orderId: created.id },
+      });
+    }
+    return created;
+  });
+}
+
 router.post(
-  "/public/orders",
+  "/customer/orders",
+  customerRequired,
+  orderLimiter,
   wrap(async (req, res) => {
-    const { customerName, customerPhone, address, notes, fulfillment, items, couponCode, area } =
-      req.body || {};
-    const name = String(customerName || "").trim();
-    if (name.length < 2 || name.length > 80) {
-      return res.status(400).json({ error: "اكتب اسم صحيح" });
-    }
-    const phone = normalizePhone(customerPhone);
-    if (!phone) {
-      return res.status(400).json({ error: "اكتب رقم موبايل مصري صحيح" });
-    }
+    const { address, notes, fulfillment, items, couponCode, area } = req.body || {};
+    const customer = req.customer;
     if (!fulfillment || !["pickup", "delivery"].includes(fulfillment)) {
       return res.status(400).json({ error: "اختار استلام أو توصيل" });
     }
@@ -303,61 +366,14 @@ router.post(
     });
     if (result.error) return res.status(400).json({ error: result.error });
 
-    let code = generateCode();
-    for (let attempt = 0; attempt < 6; attempt += 1) {
-      const exists = await prisma.order.findUnique({ where: { code } });
-      if (!exists) break;
-      code = generateCode();
-    }
-
-    const order = await prisma.$transaction(async (tx) => {
-      const created = await tx.order.create({
-        data: {
-          code,
-          customerName: name,
-          customerPhone: phone,
-          address: fulfillment === "delivery" ? addressText : null,
-          notes: notesText || null,
-          fulfillment,
-          status: "placed",
-          subtotal: result.subtotal,
-          discount: result.discount,
-          deliveryFee: result.deliveryFee,
-          total: result.total,
-          couponCode: result.coupon ? result.coupon.code : null,
-          items: {
-            create: result.lineItems.map((line) => ({
-              itemId: line.itemId,
-              name: line.name,
-              unitPrice: line.unitPrice,
-              quantity: line.quantity,
-              lineTotal: line.lineTotal,
-            })),
-          },
-        },
-        include: { items: true },
-      });
-      if (result.coupon) {
-        if (result.coupon.maxUses) {
-          const claimed = await tx.coupon.updateMany({
-            where: {
-              id: result.coupon.id,
-              usedCount: { lt: result.coupon.maxUses },
-            },
-            data: { usedCount: { increment: 1 } },
-          });
-          if (claimed.count === 0) throw httpError(409, "كود الخصم خلص");
-        } else {
-          await tx.coupon.update({
-            where: { id: result.coupon.id },
-            data: { usedCount: { increment: 1 } },
-          });
-        }
-        await tx.couponRedemption.create({
-          data: { couponId: result.coupon.id, orderId: created.id },
-        });
-      }
-      return created;
+    const order = await createOrder({
+      userId: customer.id,
+      customerName: customer.name,
+      customerPhone: customer.phone,
+      address: fulfillment === "delivery" ? addressText : null,
+      notes: notesText || null,
+      fulfillment,
+      result,
     });
 
     res.json({ order });
@@ -365,14 +381,45 @@ router.post(
 );
 
 router.get(
-  "/public/track/:code",
+  "/customer/orders",
+  customerRequired,
+  wrap(async (req, res) => {
+    const orders = await prisma.order.findMany({
+      where: { userId: req.customer.id },
+      orderBy: { createdAt: "desc" },
+      select: {
+        code: true,
+        status: true,
+        createdAt: true,
+        total: true,
+        fulfillment: true,
+        items: { select: { quantity: true } },
+      },
+    });
+    res.json({
+      orders: orders.map((order) => ({
+        code: order.code,
+        status: order.status,
+        statusLabel: statusLabel(order.status),
+        createdAt: order.createdAt,
+        total: order.total,
+        fulfillment: order.fulfillment,
+        itemCount: order.items.reduce((sum, line) => sum + line.quantity, 0),
+      })),
+    });
+  })
+);
+
+router.get(
+  "/customer/orders/:code",
+  customerRequired,
   wrap(async (req, res) => {
     const code = String(req.params.code || "").trim().toUpperCase();
     if (!/^M-[A-Z0-9]{4,12}$/.test(code)) {
       return res.status(404).json({ error: "الطلب غير موجود" });
     }
-    const order = await prisma.order.findUnique({
-      where: { code },
+    const order = await prisma.order.findFirst({
+      where: { code, userId: req.customer.id },
       include: { items: true },
     });
     if (!order) return res.status(404).json({ error: "الطلب غير موجود" });
@@ -403,7 +450,7 @@ router.get(
       prisma.order.findMany({
         where,
         orderBy: { createdAt: "desc" },
-        include: { items: true },
+        include: { items: true, user: { select: { id: true, name: true, phone: true } } },
         skip: (page - 1) * pageSize,
         take: pageSize,
       }),
@@ -545,4 +592,4 @@ router.get(
   })
 );
 
-module.exports = { router, computeOrderTotals, parseAreas, publicOrder, statusLabel };
+module.exports = { router, computeOrderTotals, createOrder, parseAreas, publicOrder, statusLabel };

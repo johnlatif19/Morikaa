@@ -9,15 +9,17 @@ datasource db {
 
 model User {
   id             String          @id @default(cuid())
-  email          String          @unique
+  email          String?         @unique
+  phone          String?         @unique
   password       String
   name           String
-  phone          String?
   role           String          @default("customer")
   tokenVersion   Int             @default(0)
   createdAt      DateTime        @default(now())
   orders         Order[]
   passwordResets PasswordReset[]
+
+  @@index([role])
 }
 
 model PasswordReset {
@@ -85,6 +87,9 @@ model Order {
   deliveredAt     DateTime?
   items           OrderItem[]
   redemptions     CouponRedemption[]
+
+  @@index([userId, createdAt])
+  @@index([createdAt])
 }
 
 model OrderItem {

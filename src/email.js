@@ -26,13 +26,11 @@ function configError(message) {
 
 function resolveSender() {
   if (!config.smtpEnabled) {
-    throw configError(
-      "خدمة إرسال الإيميلات مش متظبطة على السيرفر: لازم SMTP_HOST و SMTP_PORT و EMAIL_FROM، ولو السيرفر بيطلب تسجيل دخول ضيف SMTP_USER و SMTP_PASS"
-    );
+    throw configError("حدث خطأ، حاول تاني بعد شوية");
   }
   const sender = parseSender(config.emailFrom);
   if (!isValidAddress(sender.email)) {
-    throw configError("EMAIL_FROM مش إيميل صحيح، اكتبه بالشكل Morikaa <name@example.com>");
+    throw configError("حدث خطأ، حاول تاني بعد شوية");
   }
   return sender;
 }

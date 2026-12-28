@@ -216,6 +216,12 @@
                 order.fulfillment === "pickup" ? "استلام من المطبخ" : "توصيل"
               } — ${new Date(order.createdAt).toLocaleString("ar-EG")}`,
             }),
+            order.user
+              ? el("div", {
+                  class: "order-line",
+                  text: `حساب العميل: ${order.user.name} — ${formatPhone(order.user.phone)}`,
+                })
+              : el("div", { class: "order-line order-legacy", text: "طلب قديم من غير حساب" }),
             order.fulfillment === "delivery" && order.address
               ? el("div", { class: "order-line", text: `العنوان: ${order.address}` })
               : null,

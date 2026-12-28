@@ -184,3 +184,29 @@
 }
 .order-success h3 { color: var(--success); }
 .order-success-note { color: var(--muted); font-size: 0.9rem; }
+
+.cart-account {
+  background: var(--cream);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 0.9rem;
+}
+.cart-account p { margin: 0; }
+.cart-account-phone { color: var(--muted); font-size: 0.85rem; direction: ltr; text-align: start; }
+
+.cart-guest {
+  background: var(--cream);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px;
+  text-align: center;
+  font-size: 0.9rem;
+}
+.cart-guest-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+  justify-content: center;
+  flex-wrap: wrap;
+}

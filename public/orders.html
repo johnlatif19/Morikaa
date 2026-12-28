@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>طلباتك — Morikaa</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/base.css" />
+  <link rel="stylesheet" href="/css/orders.css" />
+</head>
+<body class="orders-page">
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="brand"><h1><a href="/">Morikaa</a></h1></div>
+      <nav class="header-actions">
+        <a class="btn btn-outline" href="/">المنيو</a>
+        <a class="btn btn-outline active" href="/orders">طلباتك</a>
+        <button id="orders-logout" class="btn btn-outline">خروج</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container orders-container">
+    <h2>طلباتك</h2>
+    <p id="orders-customer" class="orders-customer"></p>
+    <p id="orders-loading" class="message hidden">جارٍ التحميل...</p>
+    <p id="orders-message" class="message"></p>
+    <div id="orders-list" class="orders-list"></div>
+  </main>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/orders.js"></script>
+</body>
+</html>

@@ -16,27 +16,14 @@
     <p class="tagline">أكل بيتي بطعم تحفة</p>
 
     <form id="login-form" autocomplete="on">
-      <label>البريد الإلكتروني <input id="email" type="email" required /></label>
-      <label>كلمة المرور <input id="password" type="password" required /></label>
+      <label>رقم الموبايل <input id="phone" type="tel" inputmode="tel" placeholder="01xxxxxxxxx" autocomplete="tel" required /></label>
+      <label>كلمة المرور <input id="password" type="password" autocomplete="current-password" required /></label>
       <button type="submit" class="btn btn-primary btn-block">دخول</button>
       <p id="login-message" class="message"></p>
     </form>
-    <p class="auth-link"><a href="#" id="reset-open">نسيت كلمة المرور؟</a></p>
-    <div id="reset-panel" class="reset-panel hidden">
-      <h2>استعادة كلمة المرور</h2>
-      <p class="reset-hint">اكتب بريدك الإلكتروني، هيوصلك كود من ٦ أرقام على الإيميل.</p>
-      <label>البريد الإلكتروني <input id="reset-email" type="email" autocomplete="email" required /></label>
-      <button type="button" id="reset-send" class="btn btn-primary btn-block">ابعت الكود</button>
-      <div id="reset-step-two" class="hidden">
-        <label>الكود (٦ أرقام) <input id="reset-code" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" /></label>
-        <label>كلمة المرور الجديدة <input id="reset-password" type="password" autocomplete="new-password" /></label>
-        <label>تأكيد كلمة المرور <input id="reset-password-confirm" type="password" autocomplete="new-password" /></label>
-        <button type="button" id="reset-confirm" class="btn btn-primary btn-block">احفظ كلمة المرور</button>
-      </div>
-      <p id="reset-message" class="message"></p>
-      <p class="auth-link"><a href="#" id="reset-back">رجوع لتسجيل الدخول</a></p>
-    </div>
-    <p class="auth-link">ليس لديك حساب؟ <a href="/register">إنشاء حساب</a></p>
+
+    <p class="auth-link">ليس لديك حساب؟ <a href="/register" data-keep-next>إنشاء حساب</a></p>
+    <p class="auth-link"><a href="/">رجوع للمنيو</a></p>
     <p class="auth-link"><a href="/login-admin">دخول لوحة الإدارة</a></p>
   </div>
 

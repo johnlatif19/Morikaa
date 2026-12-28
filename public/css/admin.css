@@ -83,6 +83,7 @@
 .order-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .order-meta { color: var(--muted); font-size: 0.85rem; margin: 4px 0; }
 .order-line { font-size: 0.9rem; }
+.order-line.order-legacy { color: var(--muted); }
 .order-items {
   border-top: 1px solid var(--border);
   margin-top: 8px;

@@ -40,6 +40,18 @@ window.MorikaaAPI = (function () {
     return data;
   }
 
+  function nextParam() {
+    const params = new URLSearchParams(window.location.search);
+    const value = params.get("next") || "";
+    if (!value.startsWith("/") || value.startsWith("//")) return "";
+    return value;
+  }
+
+  function withNext(path) {
+    const next = nextParam();
+    return next ? `${path}?next=${encodeURIComponent(next)}` : path;
+  }
+
   function el(tag, attrs = {}, children = []) {
     const node = document.createElement(tag);
     for (const [key, value] of Object.entries(attrs)) {
@@ -58,5 +70,5 @@ window.MorikaaAPI = (function () {
     return node;
   }
 
-  return { api, el, getCookie, ensureCsrf };
+  return { api, el, getCookie, ensureCsrf, nextParam, withNext };
 })();

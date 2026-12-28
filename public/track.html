@@ -16,21 +16,12 @@
       <div class="brand"><h1><a href="/">Morikaa</a></h1></div>
       <nav class="header-actions">
         <a class="btn btn-outline" href="/">المنيو</a>
+        <a class="btn btn-outline active" href="/orders">طلباتك</a>
       </nav>
     </div>
   </header>
 
   <main class="container track-container">
-    <div id="track-search" class="track-search hidden">
-      <h2>تتبع طلبك</h2>
-      <p>اكتب رقم الطلب اللي وصلك بعد ما طلبت.</p>
-      <form id="track-form" class="track-form">
-        <input id="track-code-input" type="text" placeholder="M-XXXXXXXX" autocomplete="off" />
-        <button type="submit" class="btn btn-primary">تتبع</button>
-      </form>
-      <p id="track-search-message" class="message"></p>
-    </div>
-
     <div id="track-loading" class="message hidden">جارٍ التحميل...</div>
 
     <div id="track-content" class="hidden">
@@ -41,6 +32,7 @@
       <div id="track-items" class="track-items"></div>
       <div id="track-total" class="track-total"></div>
       <a id="track-whatsapp" class="btn btn-whatsapp btn-block" target="_blank" rel="noopener">تواصل عبر واتساب</a>
+      <a class="btn btn-outline btn-block" href="/orders">كل طلباتك</a>
     </div>
   </main>
 

@@ -16,28 +16,15 @@
   }
 
   async function init() {
-    const searchBox = document.getElementById("track-search");
-    if (!searchBox) return;
+    const content = document.getElementById("track-content");
+    if (!content) return;
 
     const loading = document.getElementById("track-loading");
-    const content = document.getElementById("track-content");
-    const searchForm = document.getElementById("track-form");
-    const searchInput = document.getElementById("track-code-input");
-    const searchMessage = document.getElementById("track-search-message");
     const segments = window.location.pathname.split("/").filter(Boolean);
     const code = segments.length > 1 ? decodeURIComponent(segments[segments.length - 1]) : "";
 
     if (!code) {
-      searchBox.classList.remove("hidden");
-      searchForm.addEventListener("submit", (event) => {
-        event.preventDefault();
-        const typed = searchInput.value.trim().toUpperCase();
-        if (!typed) {
-          searchMessage.textContent = "اكتب رقم الطلب الأول";
-          return;
-        }
-        window.location.href = `/track/${encodeURIComponent(typed)}`;
-      });
+      window.location.replace("/orders");
       return;
     }
 
@@ -58,7 +45,7 @@
 
     async function load() {
       try {
-        const result = await api(`/api/public/track/${encodeURIComponent(code)}`);
+        const result = await api(`/api/customer/orders/${encodeURIComponent(code)}`);
         renderTrack(result.order);
         loading.classList.add("hidden");
         content.classList.remove("hidden");
@@ -67,6 +54,14 @@
           stopped = true;
         }
       } catch (err) {
+        if (err.status === 401) {
+          stopped = true;
+          if (timer) clearInterval(timer);
+          window.location.replace(
+            `/login?next=${encodeURIComponent(`/track/${encodeURIComponent(code)}`)}`
+          );
+          return;
+        }
         if (!stopped) {
           loading.classList.remove("hidden");
           loading.textContent = err.status === 404 ? "مفيش طلب بالرقم ده" : err.message;
