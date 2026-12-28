@@ -9,6 +9,7 @@
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api" },
     { "source": "/", "destination": "/index.html" },
+    { "source": "/orders", "destination": "/orders.html" },
     { "source": "/track", "destination": "/track.html" },
     { "source": "/track/(.*)", "destination": "/track.html" },
     { "source": "/login", "destination": "/login.html" },
