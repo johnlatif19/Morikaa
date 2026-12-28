@@ -26,13 +26,11 @@ function configError(message) {
 
 function resolveSender() {
   if (!config.smtpEnabled) {
-    throw configError(
-      "خدمة إرسال الإيميلات مش متظبطة على السيرفر: لازم SMTP_HOST و SMTP_PORT و EMAIL_FROM، ولو السيرفر بيطلب تسجيل دخول ضيف SMTP_USER و SMTP_PASS"
-    );
+    throw configError("حدث خطأ، حاول تاني بعد شوية");
   }
   const sender = parseSender(config.emailFrom);
   if (!isValidAddress(sender.email)) {
-    throw configError("EMAIL_FROM مش إيميل صحيح، اكتبه بالشكل Morikaa <name@example.com>");
+    throw configError("حدث خطأ، حاول تاني بعد شوية");
   }
   return sender;
 }
@@ -96,7 +94,7 @@ function escapeHtml(value) {
 function resetCodeEmail({ code, minutes, name }) {
   const safeName = escapeHtml(name || "");
   const safeCode = escapeHtml(code);
-  const subject = `كود استعادة كلمة المرور — Morikaa`;
+  const subject = `كود استعادة كلمة المرور — Morikaa (${code})`;
   const html = `<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head><meta charset="UTF-8" /></head>
