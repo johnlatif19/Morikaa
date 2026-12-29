@@ -94,7 +94,7 @@ function statusLabel(status) {
   );
 }
 
-async function computeOrderTotals({ items, couponCode, fulfillment, settings, area, address }) {
+async function computeOrderTotals({ items, couponCode, fulfillment, settings, area, address, userId }) {
   if (!Array.isArray(items) || items.length === 0) {
     return { error: "السلة فاضية" };
   }
@@ -184,6 +184,15 @@ async function computeOrderTotals({ items, couponCode, fulfillment, settings, ar
     if (!coupon.active) return { error: "كود الخصم متوقف" };
     if (coupon.expiresAt && coupon.expiresAt < now) return { error: "كود الخصم منتهي" };
     if (coupon.maxUses && coupon.usedCount >= coupon.maxUses) {
+      return { error: "كود الخصم خلص" };
+    }
+    if (userId) {
+      const usedBefore = await prisma.couponRedemption.count({
+        where: { couponId: coupon.id, order: { userId } },
+      });
+      if (usedBefore > 0) return { error: "انت استخدمت كود الخصم ده قبل كده" };
+    }
+    if (subtotal < coupon.minOrder) {
       return { error: "كود الخصم خلص" };
     }
     if (subtotal < coupon.minOrder) {
