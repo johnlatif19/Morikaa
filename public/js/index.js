@@ -62,6 +62,7 @@
 
     let cart = [];
     let customer = null;
+    let activeCategory = "all";
     let menuData = { categories: [], settings: null, offers: [] };
 
     try {
@@ -206,11 +207,44 @@
       return text.includes(query);
     }
 
+    const tabsBar = el("div", {
+      class: "category-tabs",
+      style: "display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px;",
+    });
+    menuContainer.parentNode.insertBefore(tabsBar, menuContainer);
+
+    function renderTabs() {
+      tabsBar.innerHTML = "";
+      const tabs = [{ id: "all", name: "الكل" }].concat(
+        menuData.categories
+          .filter((category) => category.visible !== false)
+          .map((category) => ({ id: category.id, name: category.name }))
+      );
+      for (const tab of tabs) {
+        const active = activeCategory === tab.id;
+        const button = el("button", {
+          type: "button",
+          class: `category-tab${active ? " active" : ""}`,
+          text: tab.name,
+          style: active
+            ? "padding:8px 16px;border:1px solid #6B1F2A;border-radius:999px;background:#6B1F2A;color:#fff;font-family:inherit;font-size:14px;cursor:pointer;"
+            : "padding:8px 16px;border:1px solid #6B1F2A;border-radius:999px;background:#fff;color:#6B1F2A;font-family:inherit;font-size:14px;cursor:pointer;",
+        });
+        button.addEventListener("click", () => {
+          activeCategory = tab.id;
+          renderMenu(searchInput.value);
+        });
+        tabsBar.appendChild(button);
+      }
+    }
+
     function renderMenu(filter = "") {
       menuContainer.innerHTML = "";
       const query = filter.trim().toLowerCase();
+      const showAll = activeCategory === "all" || query.length > 0;
       let shown = 0;
       for (const category of menuData.categories) {
+        if (!showAll && category.id !== activeCategory) continue;
         const items = category.items.filter((item) => matches(item, category, query));
         if (items.length === 0) continue;
         shown += items.length;
@@ -222,6 +256,7 @@
         );
       }
       menuMessage.textContent = shown === 0 ? "مفيش نتائج للبحث ده" : "";
+      renderTabs();
     }
 
     function renderItem(item) {
