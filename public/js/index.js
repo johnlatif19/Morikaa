@@ -365,6 +365,7 @@
     cartToggle.addEventListener("click", () => cartPanel.classList.toggle("hidden"));
     closeCart.addEventListener("click", () => cartPanel.classList.add("hidden"));
     couponInput.addEventListener("change", recalcTotals);
+    document.getElementById("coupon-apply").addEventListener("click", recalcTotals);
     document.querySelectorAll('input[name="fulfillment"]').forEach((radio) =>
       radio.addEventListener("change", () => {
         syncFulfillmentFields();
