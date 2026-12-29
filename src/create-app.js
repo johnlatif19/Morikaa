@@ -30,6 +30,7 @@ const PAGES = {
   "/orders": "orders.html",
   "/track": "track.html",
   "/track/:code": "track.html",
+  "/404": "404.html"
 };
 
 function createApp() {
