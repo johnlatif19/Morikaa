@@ -251,7 +251,7 @@
         menuContainer.appendChild(
           el("div", { class: "category-block" }, [
             el("h2", { class: "category-title", text: category.name }),
-            el("div", { class: "items-grid" }, items.map((item) => renderItem(item, category))),
+            el("div", { class: "items-grid" }, items.map(renderItem)),
           ])
         );
       }
@@ -259,41 +259,14 @@
       renderTabs();
     }
 
-    const CATEGORY_ICONS = [
-      ["لحوم", "🥩"],
-      ["فراخ", "🍗"],
-      ["مقبلات", "🥟"],
-      ["معجنات", "🥐"],
-      ["محاشي", "🥬"],
-      ["صواني", "🍲"],
-      ["خضار", "🧺"],
-      ["تجهيزات", "🥒"],
-      ["فطائر", "🫓"],
-      ["أسماك", "🐟"],
-    ];
-
-    function categoryIcon(category) {
-      const name = category && category.name ? String(category.name) : "";
-      for (const [key, icon] of CATEGORY_ICONS) {
-        if (name.includes(key)) return icon;
-      }
-      return "🍽️";
-    }
-
-    function renderItem(item, category) {
+    function renderItem(item) {
       const card = el("div", { class: `item-card ${item.soldOut ? "sold-out" : ""}` });
       if (item.imageUrl) {
         card.appendChild(
           el("img", { class: "item-image", src: item.imageUrl, alt: item.name, loading: "lazy" })
         );
       } else {
-        card.appendChild(
-          el("div", {
-            class: "item-image item-image-empty",
-            text: categoryIcon(category),
-            style: "display:flex;align-items:center;justify-content:center;font-size:44px;",
-          })
-        );
+        card.appendChild(el("div", { class: "item-image item-image-empty", text: "Morikaa" }));
       }
       const body = el("div", { class: "item-body" });
       body.appendChild(el("div", { class: "item-name", text: item.name }));
