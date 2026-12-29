@@ -233,3 +233,13 @@
   background: var(--maroon);
   color: #fff;
 }
+
+.coupon-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.coupon-row input {
+  flex: 1;
+}
