@@ -29,6 +29,7 @@ const PAGES = {
   "/orders": "orders.html",
   "/track": "track.html",
   "/track/:code": "track.html",
+  "/pay": "pay.html",
   "/404": "404.html",
 };
 

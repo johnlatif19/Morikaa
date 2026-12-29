@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>الدفع بالتحويل — Morikaa</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/base.css" />
+  <link rel="stylesheet" href="/css/pay.css" />
+</head>
+<body class="pay-page">
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="brand"><h1><a href="/">Morikaa</a></h1></div>
+      <nav class="header-actions">
+        <a class="btn btn-outline" href="/">المنيو</a>
+        <a class="btn btn-outline" href="/orders">طلباتك</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container pay-container">
+    <p id="pay-loading" class="message hidden">جارٍ التحميل...</p>
+    <p id="pay-message" class="message"></p>
+
+    <div id="pay-content" class="hidden">
+      <h2 id="pay-title">الدفع بالتحويل</h2>
+      <p id="pay-order" class="pay-order"></p>
+      <span id="pay-status" class="pay-status"></span>
+
+      <div id="pay-disabled" class="pay-box hidden">
+        <p class="pay-hint">الدفع بالتحويل مش مفعّل حالياً. كلم المطبخ على واتساب عشان تتفق على طريقة الدفع.</p>
+      </div>
+
+      <div id="pay-details" class="pay-box">
+        <div class="pay-amount-row">
+          <span>المبلغ المطلوب</span>
+          <strong id="pay-amount"></strong>
+        </div>
+        <div class="pay-field">
+          <span class="pay-label">رقم التحويل</span>
+          <span id="pay-number" class="pay-value pay-number" dir="ltr"></span>
+        </div>
+        <div id="pay-name-row" class="pay-field">
+          <span class="pay-label">اسم المستلم</span>
+          <span id="pay-name" class="pay-value"></span>
+        </div>
+        <p id="pay-note" class="pay-note hidden"></p>
+      </div>
+
+      <p id="pay-reason" class="pay-reason hidden"></p>
+
+      <form id="pay-form" class="pay-box">
+        <label class="pay-upload">
+          <span>اختار صورة التحويل</span>
+          <input id="pay-file" type="file" accept="image/jpeg,image/png,image/webp" />
+          <span id="pay-file-name" class="pay-file-name">مفيش صورة مختارة</span>
+          <small>JPG أو PNG أو WEBP — أقصى حجم 5 ميجا</small>
+        </label>
+        <button id="pay-submit" type="submit" class="btn btn-primary btn-block">ابعت صورة التحويل</button>
+        <p id="pay-form-hint" class="pay-hint"></p>
+      </form>
+
+      <a class="btn btn-outline btn-block" href="/orders">رجوع لطلباتك</a>
+    </div>
+  </main>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/pay.js"></script>
+</body>
+</html>

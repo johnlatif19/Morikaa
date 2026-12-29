@@ -32,6 +32,9 @@ npm run dev
 | `CLOUDINARY_CLOUD_NAME` | لا | لازم الثلاثة مع بعض لو هترفع صور |
 | `CLOUDINARY_API_KEY` | لا | |
 | `CLOUDINARY_API_SECRET` | لا | |
+| `TELEGRAM_BOT_TOKEN` | لا | توكن بوت تليجرام اللي بيبعت إشعار كل طلب جديد، مع `TELEGRAM_CHAT_ID` |
+| `TELEGRAM_CHAT_ID` | لا | رقم الشات اللي إشعار الطلب بيوصله |
+| `EMAIL_NOTFICATION` | لا | إيميل إشعارات الطلبات الجديدة، ولو فاضي بيستخدم `EMAIL_FROM` |
 
 حساب المالك مش محتاج أي متغيرات بيئة، وبيتعمل أو بيتغير بالسكريبت اللي في قسم «حساب المالك» تحت.
 

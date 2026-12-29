@@ -2,6 +2,17 @@
   const { api, el } = window.MorikaaAPI;
   const REFRESH_MS = 20000;
 
+  const PAYMENT_LABELS = {
+    unpaid: "لم يتم الدفع",
+    pending_review: "بانتظار تأكيد الدفع",
+    confirmed: "تم تأكيد الدفع",
+    rejected: "الدفع مرفوض",
+  };
+
+  function paymentLabel(status) {
+    return PAYMENT_LABELS[status] || PAYMENT_LABELS.unpaid;
+  }
+
   function statusLabel(status) {
     return (
       {
@@ -125,6 +136,23 @@
         );
       }
       document.getElementById("track-total").textContent = `الإجمالي: ${order.total} جنيه`;
+      renderPayment(order);
+    }
+
+    function renderPayment(order) {
+      const box = document.getElementById("track-payment");
+      if (!box) return;
+      const paymentStatus = order.paymentStatus || "unpaid";
+      const show = Boolean(order.paymentEnabled) || paymentStatus !== "unpaid";
+      box.classList.toggle("hidden", !show);
+      if (!show) return;
+      const badge = document.getElementById("track-payment-status");
+      badge.textContent = paymentLabel(paymentStatus);
+      badge.className = `payment-badge ${paymentStatus}`;
+      const payLink = document.getElementById("track-pay");
+      const needsPayment = paymentStatus !== "confirmed";
+      payLink.classList.toggle("hidden", !needsPayment);
+      payLink.href = `/pay?code=${encodeURIComponent(order.code)}`;
     }
 
     await load();

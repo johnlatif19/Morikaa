@@ -5,12 +5,21 @@ const { adminRequired } = require("./auth");
 const { customerRequired } = require("./customer-session");
 const { orderLimiter } = require("./security");
 const { wrap, httpError } = require("./http");
+const { imageUpload, uploadImage } = require("./image-upload");
+const { notifyNewOrder } = require("./notify");
 
 const router = express.Router();
 
 const MAX_LINE_QUANTITY = 20;
 const MAX_LINES = 50;
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const PAYMENT_STATUSES = ["unpaid", "pending_review", "confirmed", "rejected"];
+const PAYMENT_LABELS = {
+  unpaid: "لم يتم الدفع",
+  pending_review: "بانتظار تأكيد الدفع",
+  confirmed: "تم تأكيد الدفع",
+  rejected: "الدفع مرفوض",
+};
 
 function toInt(value, fallback = 0) {
   const parsed = Number.parseInt(value, 10);
@@ -59,7 +68,28 @@ function findArea(areas, area, address) {
   return null;
 }
 
-function publicOrder(order) {
+function paymentStatusOf(order) {
+  const status = String((order && order.paymentStatus) || "unpaid");
+  return PAYMENT_STATUSES.includes(status) ? status : "unpaid";
+}
+
+function paymentStatusLabel(status) {
+  return PAYMENT_LABELS[paymentStatusOf({ paymentStatus: status })];
+}
+
+function paymentTransfer(settings) {
+  if (!settings || settings.paymentEnabled !== true) {
+    return { paymentEnabled: false, paymentNumber: null, paymentName: null, paymentNote: null };
+  }
+  return {
+    paymentEnabled: true,
+    paymentNumber: settings.paymentNumber || null,
+    paymentName: settings.paymentName || null,
+    paymentNote: settings.paymentNote || null,
+  };
+}
+
+function publicOrder(order, settings) {
   const firstName = String(order.customerName || "").trim().split(/\s+/)[0] || "";
   return {
     code: order.code,
@@ -73,6 +103,13 @@ function publicOrder(order) {
     outForDeliveryAt: order.outForDeliveryAt,
     deliveredAt: order.deliveredAt,
     cancelledAt: order.status === "cancelled" ? order.updatedAt : null,
+    paymentStatus: paymentStatusOf(order),
+    paymentStatusLabel: paymentStatusLabel(order.paymentStatus),
+    paymentProofAt: order.paymentProofAt || null,
+    paymentConfirmedAt: order.paymentConfirmedAt || null,
+    paymentRejectedAt: order.paymentRejectedAt || null,
+    paymentRejectReason: order.paymentRejectReason || null,
+    ...paymentTransfer(settings),
     items: (order.items || []).map((line) => ({
       name: line.name,
       quantity: line.quantity,
@@ -412,6 +449,9 @@ router.post(
       result,
     });
 
+    // Fire and forget: the order is already saved, a failed notification never affects it.
+    notifyNewOrder(order);
+
     res.json({ order });
   })
 );
@@ -420,19 +460,25 @@ router.get(
   "/customer/orders",
   customerRequired,
   wrap(async (req, res) => {
-    const orders = await prisma.order.findMany({
-      where: { userId: req.customer.id },
-      orderBy: { createdAt: "desc" },
-      select: {
-        code: true,
-        status: true,
-        createdAt: true,
-        total: true,
-        fulfillment: true,
-        items: { select: { quantity: true } },
-      },
-    });
+    const [orders, settings] = await Promise.all([
+      prisma.order.findMany({
+        where: { userId: req.customer.id },
+        orderBy: { createdAt: "desc" },
+        select: {
+          code: true,
+          status: true,
+          createdAt: true,
+          total: true,
+          fulfillment: true,
+          paymentStatus: true,
+          items: { select: { quantity: true } },
+        },
+      }),
+      prisma.settings.findUnique({ where: { id: "singleton" } }),
+    ]);
+    const payment = paymentTransfer(settings);
     res.json({
+      paymentEnabled: payment.paymentEnabled,
       orders: orders.map((order) => ({
         code: order.code,
         status: order.status,
@@ -441,6 +487,8 @@ router.get(
         total: order.total,
         fulfillment: order.fulfillment,
         itemCount: order.items.reduce((sum, line) => sum + line.quantity, 0),
+        paymentStatus: paymentStatusOf(order),
+        paymentStatusLabel: paymentStatusLabel(order.paymentStatus),
       })),
     });
   })
@@ -459,7 +507,52 @@ router.get(
       include: { items: true },
     });
     if (!order) return res.status(404).json({ error: "الطلب غير موجود" });
-    res.json({ order: publicOrder(order) });
+    const settings = await prisma.settings.findUnique({ where: { id: "singleton" } });
+    res.json({ order: publicOrder(order, settings) });
+  })
+);
+
+router.post(
+  "/customer/orders/:code/payment-proof",
+  customerRequired,
+  imageUpload,
+  wrap(async (req, res) => {
+    const code = String(req.params.code || "").trim().toUpperCase();
+    if (!/^M-[A-Z0-9]{4,12}$/.test(code)) {
+      return res.status(404).json({ error: "الطلب غير موجود" });
+    }
+    const order = await prisma.order.findFirst({
+      where: { code, userId: req.customer.id },
+      select: { id: true, status: true, paymentStatus: true },
+    });
+    if (!order) return res.status(404).json({ error: "الطلب غير موجود" });
+    if (order.status === "cancelled") {
+      return res.status(400).json({ error: "الطلب ملغي، مينفعش ترفع صورة تحويل" });
+    }
+    if (paymentStatusOf(order) === "confirmed") {
+      return res.status(400).json({ error: "الدفع متأكد بالفعل، مش محتاج ترفع صورة تانية" });
+    }
+    if (!req.file) {
+      return res.status(400).json({ error: "اختار صورة التحويل الأول" });
+    }
+    const settings = await prisma.settings.findUnique({ where: { id: "singleton" } });
+    if (!settings || settings.paymentEnabled !== true) {
+      return res.status(400).json({ error: "الدفع بالتحويل مش مفعّل حالياً، كلم المطبخ" });
+    }
+    const url = await uploadImage(req.file, { folder: "morikaa/payments", maxSize: 1600 });
+    const updated = await prisma.order.update({
+      where: { id: order.id },
+      data: {
+        paymentProofUrl: url,
+        paymentProofAt: new Date(),
+        paymentStatus: "pending_review",
+        paymentConfirmedAt: null,
+        paymentRejectedAt: null,
+        paymentRejectReason: null,
+      },
+      include: { items: true },
+    });
+    res.json({ order: publicOrder(updated, settings) });
   })
 );
 
@@ -518,6 +611,16 @@ router.post(
     if (order.status === "cancelled") {
       return res.status(400).json({ error: "الطلب ملغي" });
     }
+    const settings = await prisma.settings.findUnique({ where: { id: "singleton" } });
+    if (settings && settings.paymentEnabled) {
+      const payment = paymentStatusOf(order);
+      if (payment === "unpaid" || payment === "pending_review") {
+        return res.status(400).json({
+          error:
+            "الطلب ده مستني تأكيد الدفع الأول. راجع صورة التحويل وأكد الدفع من كارت الطلب، وبعدها حرّك الطلب.",
+        });
+      }
+    }
     const sequence = stageOrder[order.fulfillment] || stageOrder.pickup;
     const index = sequence.indexOf(order.status);
     if (index === -1 || index >= sequence.length - 1) {
@@ -531,6 +634,51 @@ router.post(
     if (next === "out_for_delivery") data.outForDeliveryAt = now;
     if (next === "delivered") data.deliveredAt = now;
     const updated = await prisma.order.update({ where: { id: order.id }, data });
+    res.json({ order: updated });
+  })
+);
+
+router.post(
+  "/admin/orders/:id/payment/confirm",
+  adminRequired,
+  wrap(async (req, res) => {
+    const order = await prisma.order.findUnique({ where: { id: req.params.id } });
+    if (!order) return res.status(404).json({ error: "الطلب غير موجود" });
+    if (paymentStatusOf(order) === "confirmed") {
+      return res.json({ order });
+    }
+    const updated = await prisma.order.update({
+      where: { id: order.id },
+      data: {
+        paymentStatus: "confirmed",
+        paymentConfirmedAt: new Date(),
+        paymentRejectedAt: null,
+        paymentRejectReason: null,
+      },
+    });
+    res.json({ order: updated });
+  })
+);
+
+router.post(
+  "/admin/orders/:id/payment/reject",
+  adminRequired,
+  wrap(async (req, res) => {
+    const order = await prisma.order.findUnique({ where: { id: req.params.id } });
+    if (!order) return res.status(404).json({ error: "الطلب غير موجود" });
+    if (paymentStatusOf(order) === "confirmed") {
+      return res.status(400).json({ error: "الدفع متأكد بالفعل، مينفعش ترفضه" });
+    }
+    const reason = String((req.body || {}).reason || "").trim().slice(0, 200);
+    const updated = await prisma.order.update({
+      where: { id: order.id },
+      data: {
+        paymentStatus: "rejected",
+        paymentRejectedAt: new Date(),
+        paymentRejectReason: reason || null,
+        paymentConfirmedAt: null,
+      },
+    });
     res.json({ order: updated });
   })
 );
@@ -602,4 +750,12 @@ router.get(
   })
 );
 
-module.exports = { router, computeOrderTotals, createOrder, parseAreas, publicOrder, statusLabel };
+module.exports = {
+  router,
+  computeOrderTotals,
+  createOrder,
+  parseAreas,
+  publicOrder,
+  statusLabel,
+  paymentStatusLabel,
+};

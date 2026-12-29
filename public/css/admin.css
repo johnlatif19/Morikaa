@@ -64,6 +64,15 @@
   margin-bottom: 10px;
 }
 .admin-field { display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; color: var(--muted); }
+.admin-field textarea {
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 0.9rem;
+  color: var(--text);
+  resize: vertical;
+}
 .admin-field input, .admin-field select {
   padding: 6px 10px;
   border: 1px solid var(--border);
@@ -93,6 +102,15 @@
   gap: 2px;
 }
 .order-item { display: flex; justify-content: space-between; font-size: 0.9rem; }
+.order-payment-block {
+  border-top: 1px solid var(--border);
+  margin-top: 8px;
+  padding-top: 8px;
+}
+.order-payment-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.order-payment-head .admin-hint { margin: 0; }
+.admin-proof-link { display: inline-block; margin-top: 6px; }
+.admin-proof-link .admin-thumb { margin: 0; cursor: zoom-in; border: 1px solid var(--border); }
 .order-totals {
   display: flex;
   gap: 12px;

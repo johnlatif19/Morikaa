@@ -1,6 +1,17 @@
 (function () {
   const { api, el } = window.MorikaaAPI;
 
+  const PAYMENT_LABELS = {
+    unpaid: "لم يتم الدفع",
+    pending_review: "بانتظار تأكيد الدفع",
+    confirmed: "تم تأكيد الدفع",
+    rejected: "الدفع مرفوض",
+  };
+
+  function paymentLabel(status) {
+    return PAYMENT_LABELS[status] || PAYMENT_LABELS.unpaid;
+  }
+
   function formatPhone(value) {
     const digits = String(value || "").replace(/\D/g, "");
     if (digits.startsWith("20") && digits.length === 12) return `0${digits.slice(2)}`;
@@ -48,9 +59,11 @@
     loading.classList.remove("hidden");
 
     let orders = [];
+    let paymentEnabled = false;
     try {
       const data = await api("/api/customer/orders");
       orders = data.orders || [];
+      paymentEnabled = Boolean(data.paymentEnabled);
     } catch (err) {
       if (err.status === 401) {
         window.location.replace("/login?next=/orders");
@@ -74,6 +87,24 @@
     }
 
     for (const order of orders) {
+      const paymentStatus = order.paymentStatus || "unpaid";
+      const showPayment = paymentEnabled || paymentStatus !== "unpaid";
+      const paymentRow = showPayment
+        ? el("div", { class: "order-payment" }, [
+            el("span", {
+              class: `payment-badge ${paymentStatus}`,
+              text: paymentLabel(paymentStatus),
+            }),
+            paymentStatus !== "confirmed"
+              ? el("a", {
+                  class: "btn btn-primary btn-small",
+                  href: `/pay?code=${encodeURIComponent(order.code)}`,
+                  text: "ادفع دلوقتي",
+                })
+              : null,
+          ])
+        : null;
+
       list.appendChild(
         el("div", { class: "order-card" }, [
           el("div", { class: "order-card-head" }, [
@@ -90,6 +121,7 @@
             }`,
           }),
           el("div", { class: "order-card-meta", text: `${order.itemCount} صنف` }),
+          paymentRow,
           el("div", { class: "order-card-foot" }, [
             el("strong", { text: `${order.total} جنيه` }),
             el("a", {

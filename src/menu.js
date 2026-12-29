@@ -1,48 +1,10 @@
 const express = require("express");
-const cloudinary = require("cloudinary").v2;
-const multer = require("multer");
-const FileType = require("file-type");
 const prisma = require("./db");
 const { adminRequired, ownerRequired } = require("./auth");
-const { config } = require("./env");
-const { wrap, httpError } = require("./http");
+const { wrap } = require("./http");
+const { imageUpload, uploadImage } = require("./image-upload");
 
 const router = express.Router();
-
-if (config.cloudinaryEnabled) {
-  cloudinary.config({
-    cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
-    api_key: process.env.CLOUDINARY_API_KEY,
-    api_secret: process.env.CLOUDINARY_API_SECRET,
-  });
-}
-
-const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
-
-const upload = multer({
-  storage: multer.memoryStorage(),
-  limits: { fileSize: 5 * 1024 * 1024, files: 1 },
-  fileFilter(req, file, cb) {
-    if (!ALLOWED_IMAGE_TYPES.includes(file.mimetype)) {
-      return cb(
-        httpError(400, "صيغة الصورة غير مدعومة، استخدم JPG أو PNG أو WEBP")
-      );
-    }
-    return cb(null, true);
-  },
-});
-
-function imageUpload(req, res, next) {
-  upload.single("image")(req, res, (err) => {
-    if (!err) return next();
-    if (err.code === "LIMIT_FILE_SIZE") {
-      return res.status(413).json({ error: "حجم الصورة أكبر من 5 ميجا" });
-    }
-    if (err.statusCode) return res.status(err.statusCode).json({ error: err.message });
-    console.error("[upload]", err);
-    return res.status(400).json({ error: "تعذر رفع الصورة" });
-  });
-}
 
 function toInt(value, fallback = 0) {
   const parsed = Number.parseInt(value, 10);
@@ -66,35 +28,6 @@ function publicSettings(settings) {
     pauseOrders: settings.pauseOrders,
     hours: settings.hours,
   };
-}
-
-async function uploadImage(file) {
-  if (!config.cloudinaryEnabled) {
-    throw httpError(
-      503,
-      "رفع الصور مش مفعّل. لازم تضيف CLOUDINARY_CLOUD_NAME و CLOUDINARY_API_KEY و CLOUDINARY_API_SECRET في إعدادات النشر"
-    );
-  }
-
-  const detected = await FileType.fromBuffer(file.buffer);
-  const allowedFormats = ["jpg", "png", "webp"];
-  if (!detected || !allowedFormats.includes(detected.ext)) {
-    throw httpError(400, "محتوى الملف مش صورة صالحة");
-  }
-
-  const uploaded = await new Promise((resolve, reject) => {
-    const stream = cloudinary.uploader.upload_stream(
-      {
-        folder: "morikaa/items",
-        resource_type: "image",
-        allowed_formats: allowedFormats,
-        transformation: [{ width: 1200, height: 1200, crop: "limit" }],
-      },
-      (err, result) => (err ? reject(err) : resolve(result))
-    );
-    stream.end(file.buffer);
-  });
-  return uploaded.secure_url;
 }
 
 function validateItemInput(body, isUpdate) {
@@ -594,6 +527,10 @@ router.put(
       deliveryEnabled,
       pauseOrders,
       hours,
+      paymentEnabled,
+      paymentNumber,
+      paymentName,
+      paymentNote,
     } = req.body || {};
     const data = {};
     if (whatsappNumber !== undefined) {
@@ -621,6 +558,45 @@ router.put(
     if (deliveryEnabled !== undefined) data.deliveryEnabled = toBool(deliveryEnabled);
     if (pauseOrders !== undefined) data.pauseOrders = toBool(pauseOrders);
     if (hours !== undefined) data.hours = hours ? JSON.stringify(hours) : null;
+    if (paymentEnabled !== undefined) data.paymentEnabled = toBool(paymentEnabled);
+    if (paymentNumber !== undefined) {
+      const digits = String(paymentNumber).replace(/\D/g, "");
+      if (digits && (digits.length < 8 || digits.length > 20)) {
+        return res.status(400).json({ error: "رقم التحويل غير صحيح" });
+      }
+      data.paymentNumber = digits || null;
+    }
+    if (paymentName !== undefined) {
+      const cleanPaymentName = String(paymentName).trim();
+      if (cleanPaymentName.length > 60) {
+        return res.status(400).json({ error: "اسم المستلم طويل أوي" });
+      }
+      data.paymentName = cleanPaymentName || null;
+    }
+    if (paymentNote !== undefined) {
+      const cleanPaymentNote = String(paymentNote).trim();
+      if (cleanPaymentNote.length > 300) {
+        return res.status(400).json({ error: "الملاحظة طويلة أوي" });
+      }
+      data.paymentNote = cleanPaymentNote || null;
+    }
+
+    if (data.paymentEnabled !== undefined || data.paymentNumber !== undefined) {
+      const current = await prisma.settings.findUnique({ where: { id: "singleton" } });
+      const effectiveEnabled =
+        data.paymentEnabled !== undefined
+          ? data.paymentEnabled
+          : Boolean(current && current.paymentEnabled);
+      const effectiveNumber =
+        data.paymentNumber !== undefined
+          ? data.paymentNumber
+          : (current ? current.paymentNumber : null);
+      if (effectiveEnabled && !effectiveNumber) {
+        return res.status(400).json({
+          error: "اكتب رقم التحويل الأول قبل ما تفعّل الدفع بالتحويل",
+        });
+      }
+    }
 
     const effectiveMode = data.deliveryMode || "fixed";
     if (effectiveMode === "area") {

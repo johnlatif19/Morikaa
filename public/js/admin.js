@@ -12,6 +12,17 @@
 
   const FINAL_STATUSES = ["delivered", "cancelled"];
 
+  const PAYMENT_LABELS = {
+    unpaid: "لم يتم الدفع",
+    pending_review: "بانتظار تأكيد الدفع",
+    confirmed: "تم تأكيد الدفع",
+    rejected: "الدفع مرفوض",
+  };
+
+  function paymentLabel(status) {
+    return PAYMENT_LABELS[status] || PAYMENT_LABELS.unpaid;
+  }
+
   function statusLabel(status) {
     return STATUS_LABELS[status] || status;
   }
@@ -247,6 +258,7 @@
               order.deliveryFee ? el("span", { text: `التوصيل: ${money(order.deliveryFee)}` }) : null,
               el("strong", { text: `الإجمالي: ${money(order.total)}` }),
             ]),
+            buildPaymentBlock(order),
             el("div", { class: "admin-row" }, actions),
           ])
         );
@@ -274,6 +286,90 @@
         }),
       ]);
       tab.appendChild(pager);
+    }
+
+    function buildPaymentBlock(order) {
+      const paymentStatus = order.paymentStatus || "unpaid";
+      const rows = [
+        el("div", { class: "order-payment-head" }, [
+          el("span", { class: "admin-hint", text: "حالة الدفع:" }),
+          el("span", {
+            class: `payment-badge ${paymentStatus}`,
+            text: paymentLabel(paymentStatus),
+          }),
+        ]),
+      ];
+
+      if (order.paymentProofUrl) {
+        rows.push(
+          el(
+            "a",
+            {
+              class: "admin-proof-link",
+              href: order.paymentProofUrl,
+              target: "_blank",
+              rel: "noopener",
+              title: "افتح صورة التحويل بالحجم الكامل",
+            },
+            [el("img", { class: "admin-thumb", src: order.paymentProofUrl, alt: "صورة التحويل" })]
+          )
+        );
+        rows.push(
+          el("div", {
+            class: "admin-hint",
+            text: order.paymentProofAt
+              ? `صورة التحويل مرفوعة: ${new Date(order.paymentProofAt).toLocaleString("ar-EG")}`
+              : "صورة التحويل مرفوعة",
+          })
+        );
+      } else {
+        rows.push(el("div", { class: "admin-hint", text: "مفيش صورة تحويل مرفوعة للطلب ده" }));
+      }
+
+      if (order.paymentRejectReason) {
+        rows.push(
+          el("div", { class: "admin-hint", text: `سبب الرفض: ${order.paymentRejectReason}` })
+        );
+      }
+
+      if (paymentStatus !== "confirmed") {
+        rows.push(
+          el("div", { class: "admin-row" }, [
+            el("button", {
+              class: "admin-btn small",
+              text: "تأكيد الدفع",
+              onClick: async () => {
+                if (!confirm(`تأكيد استلام تحويل الطلب ${order.code}؟`)) return;
+                try {
+                  await api(`/api/admin/orders/${order.id}/payment/confirm`, { method: "POST" });
+                  loadOrders();
+                } catch (err) {
+                  alert(err.message);
+                }
+              },
+            }),
+            el("button", {
+              class: "admin-btn small danger",
+              text: "رفض الدفع",
+              onClick: async () => {
+                const reason = prompt(`سبب رفض الدفع للطلب ${order.code}؟ (اختياري)`);
+                if (reason === null) return;
+                try {
+                  await api(`/api/admin/orders/${order.id}/payment/reject`, {
+                    method: "POST",
+                    body: JSON.stringify({ reason: reason.trim() }),
+                  });
+                  loadOrders();
+                } catch (err) {
+                  alert(err.message);
+                }
+              },
+            }),
+          ])
+        );
+      }
+
+      return el("div", { class: "order-payment-block" }, rows);
     }
 
     function buildItemForm(item, categories, onSaved) {
@@ -908,6 +1004,16 @@
       const pickupBox = checkbox("الاستلام من المطبخ متاح", settings.pickupEnabled);
       const deliveryBox = checkbox("التوصيل متاح", settings.deliveryEnabled);
       const pauseBox = checkbox("إيقاف استلام الطلبات", settings.pauseOrders);
+      const paymentEnabledBox = checkbox("تفعيل الدفع بالتحويل", settings.paymentEnabled);
+      const paymentNumberInput = el("input", { placeholder: "رقم التحويل" });
+      paymentNumberInput.value = settings.paymentNumber || "";
+      const paymentNameInput = el("input", { placeholder: "اسم المستلم" });
+      paymentNameInput.value = settings.paymentName || "";
+      const paymentNoteInput = el("textarea", {
+        placeholder: "ملاحظة تظهر للعميل في صفحة الدفع",
+        rows: "2",
+      });
+      paymentNoteInput.value = settings.paymentNote || "";
       const areasBox = el("div", { class: "areas-list" });
       const message = el("p", { class: "message" });
 
@@ -966,6 +1072,17 @@
             field("طريقة حساب التوصيل", modeSelect),
           ]),
           el("div", { class: "admin-row" }, [pickupBox.node, deliveryBox.node, pauseBox.node]),
+          el("h3", { text: "الدفع بالتحويل" }),
+          el("div", { class: "admin-row" }, [paymentEnabledBox.node]),
+          el("div", { class: "admin-grid" }, [
+            field("رقم التحويل", paymentNumberInput),
+            field("اسم المستلم", paymentNameInput),
+            field("ملاحظة للعميل", paymentNoteInput),
+          ]),
+          el("p", {
+            class: "admin-hint",
+            text: "لما الدفع بالتحويل يتفعّل، العميل بيشوف رقم التحويل في صفحة /pay ويرفع صورة التحويل، والطلب بيستنى تأكيدك قبل ما يتحرك في المطبخ.",
+          }),
           el("h3", { text: "مناطق التوصيل" }),
           areasBox,
           el("div", { class: "admin-row" }, [
@@ -991,6 +1108,10 @@
                   pickupEnabled: pickupBox.input.checked,
                   deliveryEnabled: deliveryBox.input.checked,
                   pauseOrders: pauseBox.input.checked,
+                  paymentEnabled: paymentEnabledBox.input.checked,
+                  paymentNumber: paymentNumberInput.value.trim(),
+                  paymentName: paymentNameInput.value.trim(),
+                  paymentNote: paymentNoteInput.value.trim(),
                 };
                 try {
                   await api("/api/admin/settings", {

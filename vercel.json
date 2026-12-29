@@ -12,6 +12,7 @@
     { "source": "/orders", "destination": "/orders.html" },
     { "source": "/track", "destination": "/track.html" },
     { "source": "/track/(.*)", "destination": "/track.html" },
+    { "source": "/pay", "destination": "/pay.html" },
     { "source": "/login", "destination": "/login.html" },
     { "source": "/register", "destination": "/register.html" },
     { "source": "/login-admin", "destination": "/login-admin.html" },

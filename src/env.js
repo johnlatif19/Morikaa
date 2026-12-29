@@ -6,6 +6,8 @@ const CLOUDINARY_KEYS = [
 ];
 const SMTP_KEYS = ["SMTP_HOST", "SMTP_PORT", "EMAIL_FROM"];
 const SMTP_AUTH_KEYS = ["SMTP_USER", "SMTP_PASS"];
+// New-order notifications. All optional: a missing key just turns that channel off.
+const NOTIFY_KEYS = ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "EMAIL_NOTFICATION"];
 
 function fail(message) {
   const err = new Error(message);
@@ -54,6 +56,12 @@ function readConfig() {
     }
     smtpSecure = secureRaw ? secureRaw === "true" : smtpPort === 465;
   }
+  const notifyKeys = NOTIFY_KEYS.filter(present);
+  if (notifyKeys.length > 0 && notifyKeys.length < NOTIFY_KEYS.length) {
+    console.warn(
+      `[env] Optional notification variables partly set (${notifyKeys.join(", ")}). Missing ones are skipped.`
+    );
+  }
   return {
     jwtSecret: String(process.env.JWT_SECRET),
     cookieSecret: String(process.env.COOKIE_SECRET),
@@ -66,6 +74,10 @@ function readConfig() {
     smtpUser: String(process.env.SMTP_USER || "").trim(),
     smtpPass: String(process.env.SMTP_PASS || ""),
     emailFrom: String(process.env.EMAIL_FROM || "").trim(),
+    telegramBotToken: String(process.env.TELEGRAM_BOT_TOKEN || "").trim(),
+    telegramChatId: String(process.env.TELEGRAM_CHAT_ID || "").trim(),
+    emailNotification: String(process.env.EMAIL_NOTFICATION || "").trim(),
+    optionalKeys: NOTIFY_KEYS.slice(),
     allowedOrigins: String(process.env.ALLOWED_ORIGINS || "")
       .split(",")
       .map((value) => value.trim())

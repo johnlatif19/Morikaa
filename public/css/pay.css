@@ -1,0 +1,88 @@
+.pay-page { background: var(--cream); }
+.pay-container { padding: 24px 16px 48px; max-width: 560px; }
+.pay-container h2 { color: var(--maroon); margin-bottom: 4px; font-size: 1.3rem; }
+.pay-order { color: var(--muted); font-size: 0.9rem; margin-bottom: 8px; }
+
+.pay-status {
+  display: inline-block;
+  padding: 3px 12px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  background: var(--cream-dark);
+  color: var(--maroon);
+  margin-bottom: 16px;
+}
+.pay-status.pending_review { background: #fff3cd; color: #7a5b00; }
+.pay-status.confirmed { background: #d4edda; color: #155724; }
+.pay-status.rejected { background: #f8d7da; color: #721c24; }
+
+.pay-box {
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 16px;
+  margin-bottom: 14px;
+}
+.pay-amount-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px dashed var(--border);
+  padding-bottom: 10px;
+  margin-bottom: 8px;
+}
+.pay-amount-row span { color: var(--muted); font-size: 0.9rem; }
+.pay-amount-row strong { color: var(--maroon); font-size: 1.4rem; }
+.pay-field {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+}
+.pay-label { color: var(--muted); font-size: 0.9rem; }
+.pay-value { font-weight: 700; }
+.pay-number { font-size: 1.15rem; letter-spacing: 1px; }
+.pay-note {
+  margin-top: 10px;
+  background: var(--cream);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.pay-upload {
+  display: block;
+  cursor: pointer;
+  border: 1px dashed var(--maroon);
+  border-radius: var(--radius);
+  padding: 14px;
+  text-align: center;
+  color: var(--maroon);
+  font-weight: 600;
+  font-size: 0.9rem;
+  margin-bottom: 12px;
+}
+.pay-upload input[type="file"] { display: none; }
+.pay-upload small { display: block; color: var(--muted); font-weight: 400; font-size: 0.75rem; margin-top: 4px; }
+.pay-file-name {
+  display: block;
+  margin-top: 6px;
+  font-size: 0.8rem;
+  color: var(--text);
+  font-weight: 600;
+  word-break: break-all;
+}
+.pay-hint { font-size: 0.8rem; color: var(--muted); margin-top: 8px; text-align: center; }
+.pay-reason {
+  background: #f8d7da;
+  color: #721c24;
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  font-size: 0.85rem;
+  margin-bottom: 14px;
+}
