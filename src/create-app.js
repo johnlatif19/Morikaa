@@ -81,9 +81,9 @@ function createApp() {
     })
   );
 
-  app.use((req, res) => {
-    res.status(404).type("text/plain").send("Not found");
-  });
+app.use((req, res) => {
+  res.status(404).sendFile(path.join(PUBLIC_DIR, "404"));
+});
 
   app.use((err, req, res, next) => {
     if (err && err.message === "Not allowed by CORS") {
