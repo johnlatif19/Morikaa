@@ -94,7 +94,7 @@ function escapeHtml(value) {
 function resetCodeEmail({ code, minutes, name }) {
   const safeName = escapeHtml(name || "");
   const safeCode = escapeHtml(code);
-  const subject = `كود استعادة كلمة المرور — Morikaa (${code})`;
+  const subject = `كود استعادة كلمة المرور — Morikaa`;
   const html = `<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head><meta charset="UTF-8" /></head>
