@@ -65,7 +65,10 @@
       </div>
 
       <label>كود الخصم
-        <input id="coupon-input" type="text" placeholder="كود الكوبون" />
+        <div style="display:flex; gap:8px; align-items:center;">
+          <input id="coupon-input" type="text" placeholder="كود الكوبون" style="flex:1;" />
+          <button type="button" id="coupon-apply" class="btn btn-primary">تطبيق</button>
+        </div>
       </label>
       <div class="fulfillment-choice">
         <label><input type="radio" id="fulfillment-pickup" name="fulfillment" value="pickup" checked /> استلام</label>
