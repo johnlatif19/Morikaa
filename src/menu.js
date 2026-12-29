@@ -1,6 +1,7 @@
 const express = require("express");
 const cloudinary = require("cloudinary").v2;
 const multer = require("multer");
+const FileType = require("file-type");
 const prisma = require("./db");
 const { adminRequired, ownerRequired } = require("./auth");
 const { config } = require("./env");
@@ -74,9 +75,21 @@ async function uploadImage(file) {
       "رفع الصور مش مفعّل. لازم تضيف CLOUDINARY_CLOUD_NAME و CLOUDINARY_API_KEY و CLOUDINARY_API_SECRET في إعدادات النشر"
     );
   }
+
+  const detected = await FileType.fromBuffer(file.buffer);
+  const allowedFormats = ["jpg", "png", "webp"];
+  if (!detected || !allowedFormats.includes(detected.ext)) {
+    throw httpError(400, "محتوى الملف مش صورة صالحة");
+  }
+
   const uploaded = await new Promise((resolve, reject) => {
     const stream = cloudinary.uploader.upload_stream(
-      { folder: "morikaa/items", resource_type: "image" },
+      {
+        folder: "morikaa/items",
+        resource_type: "image",
+        allowed_formats: allowedFormats,
+        transformation: [{ width: 1200, height: 1200, crop: "limit" }],
+      },
       (err, result) => (err ? reject(err) : resolve(result))
     );
     stream.end(file.buffer);
@@ -135,8 +148,12 @@ function validateItemInput(body, isUpdate) {
       data.costPrice = costPrice;
     }
   }
-  if (body.visible !== undefined || !isUpdate) data.visible = body.visible === undefined ? true : toBool(body.visible);
-  if (body.soldOut !== undefined || !isUpdate) data.soldOut = body.soldOut === undefined ? false : toBool(body.soldOut);
+  if (body.visible !== undefined || !isUpdate) {
+    data.visible = body.visible === undefined ? true : toBool(body.visible);
+  }
+  if (body.soldOut !== undefined || !isUpdate) {
+    data.soldOut = body.soldOut === undefined ? false : toBool(body.soldOut);
+  }
   if (body.sortOrder !== undefined) data.sortOrder = toInt(body.sortOrder, 0);
   return { data };
 }

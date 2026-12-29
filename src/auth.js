@@ -27,7 +27,7 @@ function signToken(user) {
 function setAuthCookie(res, token) {
   res.cookie("auth_token", token, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure: true,
     sameSite: "strict",
     maxAge: 7 * 24 * 60 * 60 * 1000,
     path: "/",
@@ -79,9 +79,7 @@ function roleGuard(roles, forbiddenMessage) {
 }
 
 const authRequired = roleGuard(["owner", "editor"], "مالكش صلاحية");
-
 const adminRequired = roleGuard(["owner", "editor"], "مالكش صلاحية");
-
 const ownerRequired = roleGuard(["owner"], "التعديل ده للمالك بس");
 
 router.post(
@@ -150,6 +148,102 @@ router.get(
     });
     if (!user) return res.status(404).json({ error: "المستخدم غير موجود" });
     res.json({ user });
+  })
+);
+
+router.post(
+  "/oauth-provision",
+  authLimiter,
+  wrap(async (req, res) => {
+    const accessToken = String((req.body || {}).access_token || "").trim();
+    if (!accessToken) {
+      return res.status(400).json({ error: "توكن غير صالح" });
+    }
+
+    const supabaseUrl = String(process.env.SUPABASE_URL || "").trim().replace(/\/+$/, "");
+    const supabaseAnonKey = String(process.env.SUPABASE_ANON_KEY || "").trim();
+    if (!supabaseUrl || !supabaseAnonKey) {
+      return res.status(503).json({ error: "خدمة OAuth غير مفعّلة" });
+    }
+
+    let userData = null;
+    try {
+      const response = await fetch(`${supabaseUrl}/auth/v1/user`, {
+        method: "GET",
+        headers: {
+          apikey: supabaseAnonKey,
+          Authorization: `Bearer ${accessToken}`,
+        },
+      });
+      if (!response.ok) {
+        return res.status(401).json({ error: "توكن غير صالح" });
+      }
+      userData = await response.json();
+    } catch {
+      return res.status(503).json({ error: "تعذر التحقق من التوكن" });
+    }
+
+    if (!userData || !userData.email) {
+      return res.status(401).json({ error: "توكن غير صالح" });
+    }
+
+    const email = String(userData.email).trim().toLowerCase();
+    const provider = String(
+      (userData.app_metadata && userData.app_metadata.provider) || "google"
+    );
+    const name = String(
+      (userData.user_metadata &&
+        (userData.user_metadata.full_name || userData.user_metadata.name)) ||
+        email.split("@")[0]
+    ).slice(0, 80);
+
+    let user = await prisma.user.findUnique({ where: { email } });
+    if (!user) {
+      const randomPassword = await bcrypt.hash(
+        `oauth-${provider}-${Date.now()}-${Math.random()}`,
+        10
+      );
+      user = await prisma.user.create({
+        data: {
+          email,
+          name,
+          password: randomPassword,
+          role: "customer",
+        },
+      });
+    }
+
+    if (user.role !== "customer") {
+      return res.status(403).json({ error: "هذا البريد غير مسموح له بالدخول هنا" });
+    }
+
+    const jwtToken = jwt.sign(
+      {
+        sub: user.id,
+        scope: "customer",
+        tv: Number(user.tokenVersion || 0),
+      },
+      config.jwtSecret,
+      { expiresIn: config.jwtExpires }
+    );
+
+    res.cookie("customer_token", jwtToken, {
+      httpOnly: true,
+      secure: true,
+      sameSite: "strict",
+      maxAge: 7 * 24 * 60 * 60 * 1000,
+      path: "/",
+    });
+
+    res.json({
+      customer: {
+        id: user.id,
+        name: user.name,
+        phone: user.phone || null,
+        email: user.email || null,
+        address: user.address || null,
+      },
+    });
   })
 );
 

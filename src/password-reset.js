@@ -20,7 +20,6 @@ const MAX_PASSWORD_LENGTH = 128;
 const GENERIC_SENT = "لو البريد ده مسجل عندنا، هيوصلك كود من ٦ أرقام على الإيميل خلال دقيقة.";
 const GENERIC_CODE_ERROR = "الكود غلط أو انتهت صلاحيته، اطلب كود جديد";
 const LOCKED_CODE_ERROR = "محاولات كتير على الكود ده، اطلب كود جديد";
-const NOT_CONFIGURED = "حدث خطأ، حاول تاني بعد شوية";
 
 const dummyHash = bcrypt.hashSync("morikaa-dummy-code", 10);
 
@@ -46,7 +45,7 @@ router.post(
     }
     if (!config.smtpEnabled) {
       console.error("[reset] SMTP_HOST, SMTP_PORT or EMAIL_FROM is missing");
-      return res.status(503).json({ error: NOT_CONFIGURED });
+      return res.status(503).json({ error: "خدمة البريد مش مفعّلة حالياً" });
     }
     const user = await prisma.user.findUnique({ where: { email } });
     if (!user) {
@@ -91,10 +90,7 @@ router.post(
     } catch (err) {
       console.error("[reset] send failed", err.code || "", err.message);
       await prisma.passwordReset.delete({ where: { id: record.id } }).catch(() => {});
-      const notReady = err.code === "EMAIL_NOT_CONFIGURED";
-      return res.status(503).json({
-        error: notReady ? NOT_CONFIGURED : "مقدرناش نبعت الكود دلوقتي، جرب تاني بعد شوية",
-      });
+      return res.json({ ok: true, message: GENERIC_SENT });
     }
     return res.json({ ok: true, message: GENERIC_SENT });
   })

@@ -286,6 +286,30 @@ async function createOrder({
   }
 
   return prisma.$transaction(async (tx) => {
+    if (result.coupon) {
+      await tx.$executeRaw`SELECT id FROM "Coupon" WHERE id = ${result.coupon.id} FOR UPDATE`;
+
+      const freshCoupon = await tx.coupon.findUnique({
+        where: { id: result.coupon.id },
+      });
+      if (!freshCoupon) throw httpError(400, "كود الخصم غير صحيح");
+      if (!freshCoupon.active) throw httpError(400, "كود الخصم متوقف");
+      if (freshCoupon.expiresAt && freshCoupon.expiresAt < new Date()) {
+        throw httpError(400, "كود الخصم منتهي");
+      }
+      if (freshCoupon.maxUses && freshCoupon.usedCount >= freshCoupon.maxUses) {
+        throw httpError(409, "كود الخصم خلص");
+      }
+      if (userId) {
+        const usedBefore = await tx.couponRedemption.count({
+          where: { couponId: freshCoupon.id, order: { userId } },
+        });
+        if (usedBefore > 0) {
+          throw httpError(400, "انت استخدمت كود الخصم ده قبل كده");
+        }
+      }
+    }
+
     const created = await tx.order.create({
       data: {
         code,
@@ -314,6 +338,7 @@ async function createOrder({
       },
       include: { items: true },
     });
+
     if (result.coupon) {
       if (result.coupon.maxUses) {
         const claimed = await tx.coupon.updateMany({
@@ -334,6 +359,7 @@ async function createOrder({
         data: { couponId: result.coupon.id, orderId: created.id },
       });
     }
+
     return created;
   });
 }
@@ -566,7 +592,12 @@ router.get(
       order.fulfillment === "pickup" ? "الاستلام من المطبخ." : `التوصيل على: ${order.address || ""}`,
     ];
     const url = `https://wa.me/${phone}?text=${encodeURIComponent(lines.join("\n"))}`;
-    if (String(req.query.redirect || "") === "1") return res.redirect(url);
+    if (String(req.query.redirect || "") === "1") {
+      if (!url.startsWith("https://wa.me/")) {
+        return res.status(400).json({ error: "رابط غير صالح" });
+      }
+      return res.redirect(url);
+    }
     res.json({ url });
   })
 );

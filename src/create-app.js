@@ -16,7 +16,6 @@ const {
   couponLimiter,
   csrfProtection,
   issueCsrfCookie,
-  sanitizeMiddleware,
 } = require("./security");
 
 const PUBLIC_DIR = path.join(__dirname, "..", "public");
@@ -30,7 +29,7 @@ const PAGES = {
   "/orders": "orders.html",
   "/track": "track.html",
   "/track/:code": "track.html",
-  "/404": "404.html"
+  "/404": "404.html",
 };
 
 function createApp() {
@@ -43,7 +42,6 @@ function createApp() {
   app.use(express.json({ limit: "1mb" }));
   app.use(express.urlencoded({ extended: true, limit: "1mb" }));
   app.use(cookieParser(config.cookieSecret));
-  app.use(sanitizeMiddleware);
   app.use(issueCsrfCookie);
   app.use("/api", apiLimiter);
   app.use("/api", csrfProtection);
@@ -82,9 +80,9 @@ function createApp() {
     })
   );
 
-app.use((req, res) => {
-  res.status(404).sendFile(path.join(PUBLIC_DIR, "404.html"));
-});
+  app.use((req, res) => {
+    res.status(404).sendFile(path.join(PUBLIC_DIR, "404.html"));
+  });
 
   app.use((err, req, res, next) => {
     if (err && err.message === "Not allowed by CORS") {

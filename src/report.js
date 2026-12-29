@@ -1,6 +1,6 @@
 const express = require("express");
 const prisma = require("./db");
-const { adminRequired } = require("./auth");
+const { ownerRequired } = require("./auth");
 const { wrap } = require("./http");
 const { TIME_ZONE, startOfDay, startOfMonth, addDays, dayKey } = require("./time");
 
@@ -301,7 +301,7 @@ async function buildReport(now, selected) {
 
 router.get(
   "/admin/report",
-  adminRequired,
+  ownerRequired,
   wrap(async (req, res) => {
     const requested = String(req.query.period || "");
     const selected = PERIODS.includes(requested) ? requested : "thisMonth";

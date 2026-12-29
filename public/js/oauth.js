@@ -36,22 +36,23 @@
       .forEach((b) => b.addEventListener("click", () => oauth("apple")));
 
     const { data } = await sb.auth.getSession();
-    if (data?.session?.user?.email) {
-      const u = data.session.user;
-      await fetch("/api/auth/oauth-provision", {
-        method: "POST",
-        credentials: "include",
-        headers: {
-          "Content-Type": "application/json",
-          "X-CSRF-Token": window.MorikaaAPI.getCookie("csrf_token"),
-        },
-        body: JSON.stringify({
-          email: u.email,
-          name: u.user_metadata?.full_name || u.user_metadata?.name || u.email.split("@")[0],
-          provider: u.app_metadata?.provider || "google",
-        }),
-      });
-      window.location.href = "/";
+    if (data?.session?.access_token) {
+      try {
+        const res = await fetch("/api/auth/oauth-provision", {
+          method: "POST",
+          credentials: "include",
+          headers: {
+            "Content-Type": "application/json",
+            "X-CSRF-Token": window.MorikaaAPI.getCookie("csrf_token"),
+          },
+          body: JSON.stringify({
+            access_token: data.session.access_token,
+          }),
+        });
+        if (res.ok) {
+          window.location.href = "/";
+        }
+      } catch {}
     }
   }
 

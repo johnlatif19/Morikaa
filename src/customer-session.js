@@ -22,7 +22,7 @@ function signCustomerToken(user) {
 function customerCookieOptions() {
   return {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure: true,
     sameSite: "strict",
     maxAge: SESSION_MAX_AGE_MS,
     path: "/",

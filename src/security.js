@@ -10,18 +10,35 @@ function securityHeaders() {
       directives: {
         defaultSrc: ["'self'"],
         scriptSrc: ["'self'"],
-        styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
+        styleSrc: ["'self'", "https://fonts.googleapis.com"],
         imgSrc: ["'self'", "data:", "https://res.cloudinary.com"],
         connectSrc: ["'self'"],
-        fontSrc: ["'self'", "data:", "https://fonts.gstatic.com"],
+        fontSrc: ["'self'", "https://fonts.gstatic.com"],
         objectSrc: ["'none'"],
         frameAncestors: ["'none'"],
         baseUri: ["'self'"],
         formAction: ["'self'"],
+        upgradeInsecureRequests: [],
       },
     },
     crossOriginResourcePolicy: { policy: "cross-origin" },
     referrerPolicy: { policy: "strict-origin-when-cross-origin" },
+    strictTransportSecurity: {
+      maxAge: 31536000,
+      includeSubDomains: true,
+      preload: true,
+    },
+    xContentTypeOptions: true,
+    xFrameOptions: { action: "deny" },
+    permissionsPolicy: {
+      features: {
+        camera: [],
+        microphone: [],
+        geolocation: [],
+        payment: [],
+        usb: [],
+      },
+    },
   });
 }
 
@@ -118,40 +135,12 @@ function issueCsrfCookie(req, res, next) {
     const token = generateCsrfToken();
     res.cookie("csrf_token", token, {
       httpOnly: false,
-      secure: process.env.NODE_ENV === "production",
+      secure: true,
       sameSite: "strict",
       maxAge: 7 * 24 * 60 * 60 * 1000,
       path: "/",
     });
   }
-  next();
-}
-
-function sanitizeString(value) {
-  if (typeof value !== "string") return value;
-  return value
-    .replace(/[<>]/g, "")
-    .replace(/javascript:/gi, "")
-    .replace(/on\w+=/gi, "")
-    .trim();
-}
-
-function sanitizeBody(obj) {
-  if (obj === null || obj === undefined) return obj;
-  if (Array.isArray(obj)) return obj.map(sanitizeBody);
-  if (typeof obj === "object") {
-    const out = {};
-    for (const key of Object.keys(obj)) out[key] = sanitizeBody(obj[key]);
-    return out;
-  }
-  if (typeof obj === "string") return sanitizeString(obj);
-  return obj;
-}
-
-function sanitizeMiddleware(req, res, next) {
-  if (req.body) req.body = sanitizeBody(req.body);
-  if (req.query) req.query = sanitizeBody(req.query);
-  if (req.params) req.params = sanitizeBody(req.params);
   next();
 }
 
@@ -166,7 +155,5 @@ module.exports = {
   resetConfirmLimiter,
   csrfProtection,
   issueCsrfCookie,
-  sanitizeMiddleware,
-  sanitizeString,
   safeEqual,
 };
