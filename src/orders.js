@@ -193,9 +193,6 @@ async function computeOrderTotals({ items, couponCode, fulfillment, settings, ar
       if (usedBefore > 0) return { error: "انت استخدمت كود الخصم ده قبل كده" };
     }
     if (subtotal < coupon.minOrder) {
-      return { error: "كود الخصم خلص" };
-    }
-    if (subtotal < coupon.minOrder) {
       return { error: `أقل قيمة للطلب بكود الخصم ${coupon.minOrder} جنيه` };
     }
     if (coupon.type === "percent") {
@@ -249,6 +246,7 @@ async function computeOrderTotals({ items, couponCode, fulfillment, settings, ar
 
 router.post(
   "/public/validate-coupon",
+  customerRequired,
   wrap(async (req, res) => {
     const { couponCode, items, fulfillment, area, address } = req.body || {};
     const settings = await prisma.settings.findUnique({ where: { id: "singleton" } });
@@ -259,6 +257,7 @@ router.post(
       settings,
       area,
       address,
+      userId: req.customer.id,
     });
     if (result.error) return res.status(400).json({ error: result.error });
     res.json({
@@ -373,6 +372,7 @@ router.post(
       settings,
       area,
       address: addressText,
+      userId: customer.id,
     });
     if (result.error) return res.status(400).json({ error: result.error });
 
