@@ -8,7 +8,10 @@
       const parsed = typeof value === "string" ? JSON.parse(value) : value;
       if (!Array.isArray(parsed)) return [];
       return parsed
-        .map((area) => ({ name: String(area && area.name ? area.name : "").trim(), fee: Number(area && area.fee) || 0 }))
+        .map((area) => ({
+          name: String(area && area.name ? area.name : "").trim(),
+          fee: Number(area && area.fee) || 0,
+        }))
         .filter((area) => area.name);
     } catch {
       return [];
@@ -103,7 +106,9 @@
     }
 
     for (const area of areas) {
-      areaSelect.appendChild(el("option", { value: area.name, text: `${area.name} (${money(area.fee)})` }));
+      areaSelect.appendChild(
+        el("option", { value: area.name, text: `${area.name} (${money(area.fee)})` })
+      );
     }
 
     try {
@@ -207,10 +212,7 @@
       return text.includes(query);
     }
 
-    const tabsBar = el("div", {
-      class: "category-tabs",
-      style: "display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px;",
-    });
+    const tabsBar = el("div", { class: "category-tabs" });
     menuContainer.parentNode.insertBefore(tabsBar, menuContainer);
 
     function renderTabs() {
@@ -226,9 +228,6 @@
           type: "button",
           class: `category-tab${active ? " active" : ""}`,
           text: tab.name,
-          style: active
-            ? "padding:8px 16px;border:1px solid #6B1F2A;border-radius:999px;background:#6B1F2A;color:#fff;font-family:inherit;font-size:14px;cursor:pointer;"
-            : "padding:8px 16px;border:1px solid #6B1F2A;border-radius:999px;background:#fff;color:#6B1F2A;font-family:inherit;font-size:14px;cursor:pointer;",
         });
         button.addEventListener("click", () => {
           activeCategory = tab.id;
@@ -277,7 +276,11 @@
       const disabled = item.soldOut || item.priceToday || item.price === null;
       const button = el("button", {
         class: "item-add",
-        text: item.soldOut ? "غير متاح" : item.priceToday || item.price === null ? "حسب سعر اليوم" : "أضف للسلة",
+        text: item.soldOut
+          ? "غير متاح"
+          : item.priceToday || item.price === null
+          ? "حسب سعر اليوم"
+          : "أضف للسلة",
         disabled: disabled ? "disabled" : null,
       });
       if (!disabled) button.addEventListener("click", () => addToCart(item));
@@ -325,9 +328,17 @@
               }),
             ]),
             el("div", { class: "cart-qty" }, [
-              el("button", { type: "button", text: "−", onClick: () => changeQty(line.itemId, -1) }),
+              el("button", {
+                type: "button",
+                text: "−",
+                onClick: () => changeQty(line.itemId, -1),
+              }),
               el("span", { text: String(line.quantity) }),
-              el("button", { type: "button", text: "+", onClick: () => changeQty(line.itemId, 1) }),
+              el("button", {
+                type: "button",
+                text: "+",
+                onClick: () => changeQty(line.itemId, 1),
+              }),
             ]),
           ])
         );
