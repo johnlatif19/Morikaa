@@ -8,6 +8,7 @@ const menu = require("./menu");
 const orders = require("./orders");
 const report = require("./report");
 const customer = require("./customer");
+const push = require("./push");
 const { wrap } = require("./http");
 const {
   securityHeaders,
@@ -51,6 +52,7 @@ function createApp() {
   app.use("/api/auth", passwordReset.router);
   app.use("/api/auth", auth.router);
   app.use("/api/customer", customer.router);
+  app.use("/api", push.router);
   app.use("/api", menu.router);
   app.use("/api", orders.router);
   app.use("/api", report.router);
