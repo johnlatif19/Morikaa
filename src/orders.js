@@ -7,6 +7,7 @@ const { orderLimiter } = require("./security");
 const { wrap, httpError } = require("./http");
 const { imageUpload, uploadImage } = require("./image-upload");
 const { notifyNewOrder } = require("./notify");
+const { notifyOrderStatus } = require("./push");
 
 const router = express.Router();
 
@@ -634,6 +635,7 @@ router.post(
     if (next === "out_for_delivery") data.outForDeliveryAt = now;
     if (next === "delivered") data.deliveredAt = now;
     const updated = await prisma.order.update({ where: { id: order.id }, data });
+    await notifyOrderStatus(updated);
     res.json({ order: updated });
   })
 );

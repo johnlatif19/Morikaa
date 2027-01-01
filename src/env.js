@@ -8,6 +8,9 @@ const SMTP_KEYS = ["SMTP_HOST", "SMTP_PORT", "EMAIL_FROM"];
 const SMTP_AUTH_KEYS = ["SMTP_USER", "SMTP_PASS"];
 // New-order notifications. All optional: a missing key just turns that channel off.
 const NOTIFY_KEYS = ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "EMAIL_NOTFICATION"];
+// Web push to the customer's device. Both VAPID keys turn it on.
+const PUSH_KEYS = ["VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY"];
+const DEFAULT_PUSH_SUBJECT = "mailto:noreply@morikaa.vercel.app";
 
 function fail(message) {
   const err = new Error(message);
@@ -62,6 +65,13 @@ function readConfig() {
       `[env] Optional notification variables partly set (${notifyKeys.join(", ")}). Missing ones are skipped.`
     );
   }
+  const pushKeys = PUSH_KEYS.filter(present);
+  const pushEnabled = pushKeys.length === PUSH_KEYS.length;
+  if (pushKeys.length > 0 && !pushEnabled) {
+    console.warn(
+      `[env] Web push needs both ${PUSH_KEYS.join(" and ")}. Push stays off.`
+    );
+  }
   return {
     jwtSecret: String(process.env.JWT_SECRET),
     cookieSecret: String(process.env.COOKIE_SECRET),
@@ -77,6 +87,10 @@ function readConfig() {
     telegramBotToken: String(process.env.TELEGRAM_BOT_TOKEN || "").trim(),
     telegramChatId: String(process.env.TELEGRAM_CHAT_ID || "").trim(),
     emailNotification: String(process.env.EMAIL_NOTFICATION || "").trim(),
+    pushEnabled,
+    pushPublicKey: String(process.env.VAPID_PUBLIC_KEY || "").trim(),
+    pushPrivateKey: String(process.env.VAPID_PRIVATE_KEY || "").trim(),
+    pushSubject: String(process.env.VAPID_SUBJECT || "").trim() || DEFAULT_PUSH_SUBJECT,
     optionalKeys: NOTIFY_KEYS.slice(),
     allowedOrigins: String(process.env.ALLOWED_ORIGINS || "")
       .split(",")
