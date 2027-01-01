@@ -155,7 +155,77 @@
       payLink.href = `/pay?code=${encodeURIComponent(order.code)}`;
     }
 
+    function urlBase64ToUint8Array(base64String) {
+      const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+      const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+      const raw = atob(base64);
+      const output = new Uint8Array(raw.length);
+      for (let i = 0; i < raw.length; i += 1) output[i] = raw.charCodeAt(i);
+      return output;
+    }
+
+    async function savePushSubscription(subscription) {
+      await api("/api/customer/push/subscribe", {
+        method: "POST",
+        body: JSON.stringify({ subscription }),
+      });
+    }
+
+    async function setupPush() {
+      const button = document.getElementById("track-push-enable");
+      if (!button) return;
+      if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
+        return;
+      }
+      let publicKey = "";
+      try {
+        const result = await api("/api/public/push-key");
+        publicKey = String(result.publicKey || "");
+      } catch {
+        return;
+      }
+      if (!publicKey) return;
+      let registration = null;
+      try {
+        registration = await navigator.serviceWorker.register("/sw.js");
+      } catch {
+        return;
+      }
+      let existing = null;
+      try {
+        existing = await registration.pushManager.getSubscription();
+      } catch {
+        existing = null;
+      }
+      if (existing) {
+        savePushSubscription(existing).catch(() => {});
+        return;
+      }
+      if (Notification.permission === "denied") return;
+      button.classList.remove("hidden");
+      button.addEventListener("click", async () => {
+        button.disabled = true;
+        try {
+          const permission = await Notification.requestPermission();
+          if (permission !== "granted") {
+            button.classList.add("hidden");
+            return;
+          }
+          const subscription = await registration.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: urlBase64ToUint8Array(publicKey),
+          });
+          await savePushSubscription(subscription);
+          button.classList.add("hidden");
+        } catch {
+          button.disabled = false;
+          button.textContent = "مقدرناش نفعّل الإشعارات، جرب تاني";
+        }
+      });
+    }
+
     await load();
+    setupPush().catch(() => {});
     if (!stopped) timer = setInterval(load, REFRESH_MS);
   }
 
