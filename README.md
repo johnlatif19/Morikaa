@@ -35,6 +35,9 @@ npm run dev
 | `TELEGRAM_BOT_TOKEN` | لا | توكن بوت تليجرام اللي بيبعت إشعار كل طلب جديد، مع `TELEGRAM_CHAT_ID` |
 | `TELEGRAM_CHAT_ID` | لا | رقم الشات اللي إشعار الطلب بيوصله |
 | `EMAIL_NOTFICATION` | لا | إيميل إشعارات الطلبات الجديدة، ولو فاضي بيستخدم `EMAIL_FROM` |
+| `VAPID_PUBLIC_KEY` | لا | مفتاح VAPID العام لإشعارات المتصفح، لازم مع `VAPID_PRIVATE_KEY` |
+| `VAPID_PRIVATE_KEY` | لا | مفتاح VAPID الخاص، يتحط في متغيرات Vercel بس |
+| `VAPID_SUBJECT` | لا | إيميل أو لينك لصاحب المفاتيح، الافتراضي `mailto:noreply@morikaa.vercel.app` |
 
 حساب المالك مش محتاج أي متغيرات بيئة، وبيتعمل أو بيتغير بالسكريبت اللي في قسم «حساب المالك» تحت.
 
@@ -53,6 +56,29 @@ node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 5. بعدين اعمل حساب المالك بـ `npm run owner:set -- <email> <password>` من جهازك بنفس `DATABASE_URL`.
 
 لو `JWT_SECRET` أو `COOKIE_SECRET` ناقص أو قصير، السيرفر بيرفض يشتغل ويقول المتغير الناقص في اللوج.
+
+## إشعارات الطلب (Web Push)
+
+لما الأدمن يدوس «تقدم مرحلة» على الطلب، العميل بيوصله إشعار على متصفحه أو موبايله بحالة الطلب الجديدة. الإشعار بيتبعت بس لو العميل فعّله من صفحة تتبع الطلب.
+
+التشغيل:
+
+1. ولّد مفاتيح VAPID:
+
+```bash
+npx web-push generate-vapid-keys
+```
+
+2. حط `VAPID_PUBLIC_KEY` و `VAPID_PRIVATE_KEY` في متغيرات البيئة (في Vercel من Settings ← Environment Variables).
+3. اعمل الجدول الجديد في الداتابيز:
+
+```bash
+npx prisma db push
+```
+
+من غير المفاتيح الإشعارات بتفضل مقفولة والموقع شغال عادي، وأي فشل في الإرسال مش بيوقف تحديث الطلب.
+
+ملاحظة: على الآيفون الإشعارات بتشتغل بعد ما العميل يضيف الموقع للشاشة الرئيسية (iOS 16.4 وأحدث).
 
 ## حساب المالك
 
