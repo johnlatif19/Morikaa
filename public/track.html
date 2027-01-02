@@ -9,6 +9,11 @@
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/css/base.css" />
   <link rel="stylesheet" href="/css/track.css" />
+  <link rel="manifest" href="/manifest.json" />
+  <meta name="theme-color" content="#6B1F2A" />
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Morikaa" />
 </head>
 <body class="track-page">
   <header class="site-header">
@@ -35,11 +40,25 @@
         <span id="track-payment-status" class="payment-badge"></span>
         <a id="track-pay" class="btn btn-primary btn-small hidden" href="#">ادفع دلوقتي</a>
       </div>
+      <button id="track-install" class="btn btn-primary btn-block hidden" type="button">أضف الموقع كتطبيق</button>
       <button id="track-push-enable" class="btn btn-outline btn-block hidden" type="button">فعّل إشعارات الطلب</button>
+      <p id="track-push-hint" class="track-push-hint hidden">لو بتستخدم آيفون، ضيف الموقع للشاشة الرئيسية من سفاري الأول، وبعدها تقدر تفعّل الإشعارات.</p>
       <a id="track-whatsapp" class="btn btn-whatsapp btn-block" target="_blank" rel="noopener">تواصل عبر واتساب</a>
       <a class="btn btn-outline btn-block" href="/orders">كل طلباتك</a>
     </div>
   </main>
+
+  <div id="track-install-sheet" class="install-sheet hidden">
+    <div class="install-sheet-card">
+      <h3>أضف الموقع كتطبيق</h3>
+      <ol>
+        <li>دوس زر المشاركة في سفاري (المربع اللي فوق).</li>
+        <li>اختار «إضافة إلى الشاشة الرئيسية».</li>
+        <li>افتح الموقع من الأيقونة، وبعدها تقدر تفعّل الإشعارات.</li>
+      </ol>
+      <button id="track-install-close" class="btn btn-outline btn-block" type="button">تمام</button>
+    </div>
+  </div>
 
   <script src="/js/api.js"></script>
   <script src="/js/track.js"></script>

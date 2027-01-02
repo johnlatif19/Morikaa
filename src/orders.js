@@ -7,7 +7,7 @@ const { orderLimiter } = require("./security");
 const { wrap, httpError } = require("./http");
 const { imageUpload, uploadImage } = require("./image-upload");
 const { notifyNewOrder } = require("./notify");
-const { notifyOrderStatus } = require("./push");
+const { notifyOrderStatus, notifyPaymentStatus } = require("./push");
 
 const router = express.Router();
 
@@ -658,6 +658,7 @@ router.post(
         paymentRejectReason: null,
       },
     });
+    await notifyPaymentStatus(updated);
     res.json({ order: updated });
   })
 );
@@ -681,6 +682,7 @@ router.post(
         paymentConfirmedAt: null,
       },
     });
+    await notifyPaymentStatus(updated);
     res.json({ order: updated });
   })
 );
