@@ -28,13 +28,27 @@ function statusLabel(status) {
   return STATUS_LABELS[status] || status;
 }
 
-function buildPayload(order) {
+function orderPayload(order, body, tag) {
   return {
     title: `طلب ${order.code}`,
-    body: `حالة الطلب اتحدثت: ${statusLabel(order.status)}`,
+    body,
     url: `/track/${encodeURIComponent(order.code)}`,
-    tag: `order-${order.id}`,
+    tag: tag || `order-${order.id}`,
   };
+}
+
+function statusBody(order) {
+  return `حالة الطلب اتحدثت: ${statusLabel(order.status)}`;
+}
+
+function paymentBody(order) {
+  const status = String((order && order.paymentStatus) || "unpaid");
+  if (status === "confirmed") return "تم تأكيد الدفع، شكراً ليك";
+  if (status === "rejected") {
+    const reason = String(order.paymentRejectReason || "").trim();
+    return reason ? `الدفع اترفض: ${reason}` : "الدفع اترفض، راجع الطلب أو كلم المطبخ";
+  }
+  return "";
 }
 
 function readSubscription(body) {
@@ -81,26 +95,43 @@ async function sendToSubscriptions(subscriptions, payload) {
   });
 }
 
-// Best effort: a missing subscription, a dead endpoint or a push outage
-// must never break the order update itself.
-async function notifyOrderStatus(order) {
-  if (!config.pushEnabled) return { skipped: true };
-  if (!order || !order.userId) return { skipped: true };
+async function sendToCustomer(order, payload, label) {
   try {
     const subscriptions = await prisma.pushSubscription.findMany({
       where: { userId: order.userId },
     });
     if (subscriptions.length === 0) return { skipped: true };
-    await sendToSubscriptions(subscriptions, JSON.stringify(buildPayload(order)));
+    await sendToSubscriptions(subscriptions, JSON.stringify(payload));
     return { sent: subscriptions.length };
   } catch (err) {
     console.error(
-      `[push] status notification failed for ${order.code}: ${
+      `[push] ${label} notification failed for ${order.code}: ${
         (err && (err.message || err.code)) || "unknown"
       }`
     );
     return { failed: true };
   }
+}
+
+// Best effort: a missing subscription, a dead endpoint or a push outage
+// must never break the order update itself.
+async function notifyOrderStatus(order) {
+  if (!config.pushEnabled) return { skipped: true };
+  if (!order || !order.userId) return { skipped: true };
+  return sendToCustomer(order, orderPayload(order, statusBody(order)), "status");
+}
+
+// Payment confirm / reject. Its own tag so it does not replace the stage update.
+async function notifyPaymentStatus(order) {
+  if (!config.pushEnabled) return { skipped: true };
+  if (!order || !order.userId) return { skipped: true };
+  const body = paymentBody(order);
+  if (!body) return { skipped: true };
+  return sendToCustomer(
+    order,
+    orderPayload(order, body, `order-${order.id}-payment`),
+    "payment"
+  );
 }
 
 router.get("/public/push-key", (req, res) => {
@@ -157,4 +188,4 @@ router.post(
   })
 );
 
-module.exports = { router, notifyOrderStatus, buildPayload, statusLabel };
+module.exports = { router, notifyOrderStatus, notifyPaymentStatus, statusLabel };
