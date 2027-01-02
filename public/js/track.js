@@ -2,6 +2,29 @@
   const { api, el } = window.MorikaaAPI;
   const REFRESH_MS = 20000;
 
+  let installPrompt = null;
+
+  function isIosDevice() {
+    return (
+      /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
+    );
+  }
+
+  function isInstalled() {
+    return (
+      navigator.standalone === true ||
+      Boolean(window.matchMedia && window.matchMedia("(display-mode: standalone)").matches)
+    );
+  }
+
+  window.addEventListener("beforeinstallprompt", (event) => {
+    event.preventDefault();
+    installPrompt = event;
+    const button = document.getElementById("track-install");
+    if (button && !isInstalled()) button.classList.remove("hidden");
+  });
+
   const PAYMENT_LABELS = {
     unpaid: "لم يتم الدفع",
     pending_review: "بانتظار تأكيد الدفع",
@@ -171,12 +194,38 @@
       });
     }
 
+    function setupInstall() {
+      const button = document.getElementById("track-install");
+      const sheet = document.getElementById("track-install-sheet");
+      const close = document.getElementById("track-install-close");
+      if (!button) return;
+      if (isInstalled()) return;
+      if (isIosDevice() || installPrompt) button.classList.remove("hidden");
+      window.addEventListener("appinstalled", () => {
+        installPrompt = null;
+        button.classList.add("hidden");
+        if (sheet) sheet.classList.add("hidden");
+      });
+      button.addEventListener("click", async () => {
+        if (installPrompt) {
+          const prompt = installPrompt;
+          installPrompt = null;
+          button.classList.add("hidden");
+          prompt.prompt();
+          await prompt.userChoice.catch(() => {});
+          return;
+        }
+        if (sheet) sheet.classList.remove("hidden");
+      });
+      if (close && sheet) {
+        close.addEventListener("click", () => sheet.classList.add("hidden"));
+      }
+    }
+
     async function setupPush() {
       const button = document.getElementById("track-push-enable");
+      const hint = document.getElementById("track-push-hint");
       if (!button) return;
-      if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
-        return;
-      }
       let publicKey = "";
       try {
         const result = await api("/api/public/push-key");
@@ -185,6 +234,13 @@
         return;
       }
       if (!publicKey) return;
+      const supported =
+        "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+      if (!supported) {
+        // iOS only allows web push once the site is added to the Home Screen.
+        if (hint && isIosDevice() && !isInstalled()) hint.classList.remove("hidden");
+        return;
+      }
       let registration = null;
       try {
         registration = await navigator.serviceWorker.register("/sw.js");
@@ -225,6 +281,7 @@
     }
 
     await load();
+    setupInstall();
     setupPush().catch(() => {});
     if (!stopped) timer = setInterval(load, REFRESH_MS);
   }
